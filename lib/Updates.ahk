@@ -21,6 +21,7 @@ FirstBackgroundUpdate() {
 }
 
 BackgroundUpdate() {
+    LogRotate()                                  ; el motor puede pasar semanas en marcha: el registro no crece sin límite
     try Run('"' PanelExe() '" --background-update', A_ScriptDir, "Hide")
     catch Error as e
         Log("No pude lanzar la comprobación de actualizaciones: " e.Message, "WARN")

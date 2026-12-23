@@ -10,12 +10,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   macos:
     # Motor de macOS (Swift): compila y pasa las pruebas en cada cambio.
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
@@ -27,12 +27,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Pruebas del actualizador de macOS (descarga, SHA-256 y guion de instalación)
-        run: node panel/updater.test.js
+      - name: Pruebas del panel y del actualizador de macOS (descarga, SHA-256 y guion de instalación)
+        working-directory: panel
+        run: npm test
 
   macos-app:
     # Instalador de macOS (.dmg, Apple Silicon). Sin certificado de Apple: se firma «ad hoc».
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -83,12 +84,31 @@ jobs:
           New-Item -ItemType Directory -Force tools | Out-Null
           Invoke-WebRequest https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.30/AutoHotkey_2.0.30.zip -OutFile tools/ahk.zip
           Invoke-WebRequest https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip -OutFile tools/a2e.zip
+          # Estas dos herramientas acaban dentro del instalador: se comprueba que son exactamente las esperadas.
+          $sums = @{
+            'tools/ahk.zip' = '1e0ece7ecb2d5646e55758150472677996a57f9db5c83d2996d8b47b9e2f31a4'
+            'tools/a2e.zip' = 'c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be'
+          }
+          foreach ($f in $sums.Keys) {
+            if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $sums[$f]) { throw "La suma de $f no coincide" }
+          }
           Expand-Archive tools/ahk.zip -DestinationPath tools/ahk
           Expand-Archive tools/a2e.zip -DestinationPath tools/a2e
 
       - name: Instalar dependencias del panel
         working-directory: panel
         run: npm ci
+
+      - name: Pruebas del motor de Windows
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ahk = "$PWD/tools/ahk/AutoHotkey64.exe"
+          foreach ($a in @(@('/ErrorStdOut=UTF-8', '/validate', 'ZoneManager.ahk'), @('/ErrorStdOut=UTF-8', 'tests/engine.test.ahk'))) {
+            $p = Start-Process $ahk -ArgumentList $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+            Get-Content out.txt, err.txt
+            if ($p.ExitCode -ne 0) { throw "Falló: $a (código $($p.ExitCode))" }
+          }
 
       - name: Construir el instalador
         shell: pwsh
@@ -116,6 +136,8 @@ jobs:
     # Solo con una etiqueta vX.Y.Z: reúne los dos instaladores y crea la release.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [macos, macos-app, windows]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

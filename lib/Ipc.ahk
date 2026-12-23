@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 ; ============================================================
 ;  Ipc.ahk - Comunicación con el panel de control (app Electron)
-;  El panel escribe órdenes en ipc\cmd.txt (una por línea) y lee
+;  El panel deja cada orden en su archivo (ipc\cmd-*.txt) y lee
 ;  el estado de ipc\state.json. Sin red ni dependencias: son dos
 ;  ficheros pequeños y un timer de 250 ms.
 ;
@@ -13,12 +13,17 @@ IpcTicks := 0
 IpcWatchUntil := 0                     ; el panel renueva esto cada 5 s mientras está abierto
 IpcLastWin := 0                        ; última ventana activa que NO es el panel (para depuración y exclusiones)
 
+IpcReloading := false                  ; el motor se está recargando: las órdenes que lleguen las atiende el motor nuevo
+IpcResumed := false                    ; este arranque viene de una recarga (hay órdenes pendientes que no son viejas)
+LayoutStamp := "", LayoutSeen := ""    ; disposición de los monitores con la que se calcularon las zonas / última vista
 IniStamp := ""                         ; fecha de zones.ini la última vez que se miró (recarga automática)
 
 StartIpc() {
-    global IniStamp
+    global IniStamp, LayoutStamp, LayoutSeen
     DirCreate(IpcDir)
-    try FileDelete(IpcDir "\cmd.txt")     ; descarta órdenes viejas
+    if !IpcResumed
+        try FileDelete(IpcDir "\cmd*.txt")   ; descarta órdenes viejas
+    LayoutStamp := LayoutSeen := MonitorLayout()
     try IniStamp := FileGetTime(Config.IniPath, "M")
     SetTimer(IpcTick, 250)
     WriteState()
@@ -60,14 +65,20 @@ IpcTick() {
     TrackTarget()
     if watching && Mod(IpcTicks, 2) = 0                 ; solo se trabaja de más si el panel está mirando
         WriteDebug()
-    cmdFile := IpcDir "\cmd.txt"
-    if FileExist(cmdFile) {
-        try {
-            txt := FileRead(cmdFile, "UTF-8")
-            FileDelete(cmdFile)
-            for line in StrSplit(txt, "`n", "`r")
-                if Trim(line) != ""
-                    IpcRun(Trim(line))
+    if IpcReloading
+        return
+    files := IpcPending(IpcDir)
+    if files.Length {
+        for file in files {
+            try {
+                txt := FileRead(file, "UTF-8")
+                FileDelete(file)
+                for line in StrSplit(txt, "`n", "`r")
+                    if Trim(line) != ""
+                        IpcRun(Trim(line))
+            }
+            if IpcReloading                ; las que quedan las lee el motor recién cargado
+                return
         }
         WriteState()
         IpcLastBeat := A_TickCount
@@ -75,7 +86,62 @@ IpcTick() {
         IpcLastBeat := A_TickCount
         WriteState()                       ; latido cada 2 s: el panel sabe que seguimos vivos
         CheckIniChanged()
+        if !IpcReloading
+            CheckLayoutChanged()
     }
+}
+
+; Órdenes pendientes por orden de llegada: cmd-<hora>.txt y cmd.txt (lo usa el instalador para pedir el cierre).
+IpcPending(dir) {
+    names := ""
+    Loop Files dir "\cmd*.txt"
+        names .= (names = "" ? "" : "`n") A_LoopFileName
+    files := []
+    if names != ""
+        for name in StrSplit(Sort(names), "`n")
+            files.Push(dir "\" name)
+    return files
+}
+
+; Monitores conectados con su tamaño y su área útil: si cambia algo, las zonas hay que calcularlas otra vez.
+MonitorLayout() {
+    out := ""
+    Loop MonitorGetCount() {
+        MonitorGet(A_Index, &l, &t, &r, &b)
+        MonitorGetWorkArea(A_Index, &wl, &wt, &wr, &wb)
+        out .= MonitorIdOf(A_Index) ":" l "," t "," r "," b "," wl "," wt "," wr "," wb ";"
+    }
+    return out
+}
+
+; Pantalla conectada o quitada, resolución nueva o barra de tareas movida: se recarga cuando lleva dos vistazos igual (2 s).
+; Con un juego o un vídeo a pantalla completa delante se espera: puede haber cambiado la resolución solo mientras dura.
+CheckLayoutChanged() {
+    global LayoutSeen
+    try now := MonitorLayout()
+    catch
+        return
+    stable := now = LayoutSeen
+    LayoutSeen := now
+    if now = LayoutStamp || !stable
+        return
+    hwnd := WinExist("A")
+    if hwnd && !HasValue(SystemClasses, WinGetClass(hwnd)) && (IsGameWindow(hwnd) || IsBorderlessFullScreen(hwnd))
+        return
+    Log("Han cambiado los monitores o la barra de tareas: recargando")
+    ReloadKeepingState()
+}
+
+; Guarda un ajuste en zones.ini sin que cuente como un cambio que obligue a recargar.
+SaveOption(section, key, value) {
+    global IniStamp
+    try {
+        pending := FileGetTime(Config.IniPath, "M") != IniStamp      ; el panel acaba de escribir: ese cambio sí hay que leerlo
+        IniSet(Config.IniPath, section, key, value)
+        if !pending
+            IniStamp := FileGetTime(Config.IniPath, "M")
+    } catch Error as e
+        Log("No pude guardar [" section "] " key ": " e.Message, "WARN")
 }
 
 IpcRun(line) {
@@ -111,6 +177,8 @@ IpcRun(line) {
 
 ; Recarga el script conservando perfil, vigilante, encaje y capa oscura (si no, volverían a lo que diga el .ini).
 ReloadKeepingState() {
+    global IpcReloading := true
+    SetTimer(IpcReloadFailed, -8000)       ; si la recarga no llega a producirse, se vuelve a atender al panel
     Log("Recargando (perfil " Config.ProfileName ")")
     try {
         f := FileOpen(IpcDir "\resume.txt", "w", "UTF-8-RAW")
@@ -121,13 +189,18 @@ ReloadKeepingState() {
     Reload()
 }
 
+IpcReloadFailed() {
+    global IpcReloading := false
+}
+
 ; Tras Config.Load(): aplica el estado guardado por ReloadKeepingState (si existe).
 ApplyResume() {
-    global DimZoneName
+    global DimZoneName, IpcResumed
     ResumeMon := ""
     file := IpcDir "\resume.txt"
     if !FileExist(file)
         return
+    IpcResumed := true
     try {
         for line in StrSplit(FileRead(file, "UTF-8"), "`n", "`r") {
             kv := StrSplit(line, "=", , 2)
@@ -230,6 +303,7 @@ WriteState() {
         . ',"dim":"' DimZoneName '","dimLevel":' Config.DimOpacity
         . ',"target":' TargetJson()
         . ',"monitor":"' JsonEsc(Config.MonId) '","monitors":' MonitorsJson()
+        . ',"game":' GameCount()
         . ',"paused":' (A_IsSuspended ? "true" : "false") '}'
     WriteJson("state.json", json)
 }
@@ -298,9 +372,9 @@ MonitorsJson() {
     prim := MonitorGetPrimary()
     Loop n {
         MonitorGet(A_Index, &l, &t, &r, &b)
-        out .= (out = "" ? "" : ",") '{"id":"' JsonEsc(MonitorGetName(A_Index)) '","name":"' JsonEsc(MonitorNames[A_Index]) '","x":' l ',"y":' t
+        out .= (out = "" ? "" : ",") '{"id":"' JsonEsc(MonitorIdOf(A_Index)) '","name":"' JsonEsc(MonitorNames[A_Index]) '","x":' l ',"y":' t
             . ',"w":' (r - l) ',"h":' (b - t) ',"primary":' (A_Index = prim ? "true" : "false")
-            . ',"profile":"' JsonEsc(Config.ProfileOf(MonitorGetName(A_Index))) '"}'
+            . ',"profile":"' JsonEsc(Config.ProfileOf(MonitorIdOf(A_Index))) '"}'
     }
     return "[" out "]"
 }

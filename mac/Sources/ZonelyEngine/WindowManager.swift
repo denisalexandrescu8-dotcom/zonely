@@ -9,6 +9,7 @@ final class WindowManager {
     private struct Saved {
         let window: ForeignWindow
         let frame: CGRect
+        var zone: CGRect?                       // la zona en la que estaba entonces (nil si no venía de una)
     }
 
     /// Una ventana colocada en una zona: su tamaño de antes y la zona donde quedó (para «recuperar tamaño al salir»).
@@ -24,6 +25,7 @@ final class WindowManager {
     private var undoStack: [Saved] = []              // posiciones anteriores (máx. 20)
     private var tracked: [Tracked] = []              // tamaño original de cada ventana colocada
     private var gameMode: [Saved] = []               // ventanas en «modo juego» y cómo estaban
+    private var goals: [(window: ForeignWindow, rect: CGRect)] = []   // dónde debe acabar cada ventana recién colocada (ver `settle`)
     private var lastNormal: Saved?                   // última posición de la ventana activa sin maximizar (para el vigilante)
     private var fixes: [(window: ForeignWindow, count: Int, since: Date)] = []
     private var ignored: [ForeignWindow] = []        // ventanas que se pelean con el vigilante: se dejan en paz
@@ -81,6 +83,18 @@ final class WindowManager {
         }
         RunLoop.main.add(timer, forMode: .common)
         move.timer = timer
+    }
+
+    /// Ventanas en modo juego que siguen abiertas.
+    var gameWindowCount: Int {
+        gameMode.removeAll { $0.window.isGone }
+        return gameMode.count
+    }
+
+    private func setGoal(_ window: ForeignWindow, _ rect: CGRect?) {
+        goals.removeAll { $0.window.sameWindow(as: window) }
+        if let rect = rect { goals.append((window: window, rect: rect)) }
+        if goals.count > 50 { goals.removeFirst(goals.count - 50) }
     }
 
     // MARK: - Acciones de los atajos
@@ -198,7 +212,8 @@ final class WindowManager {
 
     private func moveIntoPlace(_ window: ForeignWindow, _ target: CGRect, from current: CGRect, record: Bool) {
         if record {
-            push(&undoStack, Saved(window: window, frame: current), limit: 20)
+            let zone = tracked.first { $0.window.sameWindow(as: window) }?.zone
+            push(&undoStack, Saved(window: window, frame: current, zone: zone), limit: 20)
             noteOriginal(window, current)
         }
         // Mientras se desliza ya cuenta como «dentro de la zona» (así no se confunde con haberse salido).
@@ -208,6 +223,7 @@ final class WindowManager {
             tracked[i].placed = target
             tracked[i].placedAt = Date()
         }
+        setGoal(window, target)
         animate(window, from: window.frame ?? current, to: target) { [weak self] in
             self?.settle(window, target: target, record: record)
         }
@@ -218,6 +234,8 @@ final class WindowManager {
     private func settle(_ window: ForeignWindow, target: CGRect, record: Bool, attempt: Int = 0) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self = self, let result = window.frame else { return }
+            // Si entre tanto se ha deshecho o movido a otro sitio, esta comprobación ya no vale.
+            guard self.goals.contains(where: { $0.window.sameWindow(as: window) && $0.rect == target }) else { return }
             if !Geometry.matches(result, target, tolerance: 3) {
                 if attempt < 2 {                    // la app pudo ignorar el movimiento mientras terminaba su animación: se reintenta
                     window.setFrame(target)
@@ -255,6 +273,7 @@ final class WindowManager {
     private func toggleGameMode(_ window: ForeignWindow, _ current: CGRect, keepSize: Bool) {
         if let i = gameMode.firstIndex(where: { $0.window.sameWindow(as: window) }) {
             let saved = gameMode.remove(at: i)
+            setGoal(window, nil)
             window.setFrame(saved.frame)
             Hud.showText(tr("Ventana restaurada"))
             Log.write("Modo juego OFF: \(window.processName)")
@@ -276,7 +295,7 @@ final class WindowManager {
         // Si ya llena una zona, ese no es su tamaño de antes (p. ej. se colocó en una zona antes de arrancar Zonely): apuntarlo
         // haría que «recuperar tamaño» la dejara igual.
         if let profile = profile, profile.zones.values.contains(where: { Geometry.matches(frame, rect(of: $0.name), tolerance: 6) }) {
-            Log.write("Tamaño original no apuntado (la ventana ya llena una zona): (window.processName)")
+            Log.write("Tamaño original no apuntado (la ventana ya llena una zona): \(window.processName)")
             return
         }
         Log.write("Tamaño original apuntado: \(window.processName) \(Int(frame.width))x\(Int(frame.height))")
@@ -308,6 +327,7 @@ final class WindowManager {
         origin.y = min(max(origin.y, area.minY), max(area.minY, area.maxY - size.height))
         let destination = CGRect(origin: origin, size: size)
         tracked.removeAll { $0.window.sameWindow(as: entry.window) }
+        setGoal(entry.window, nil)
         animate(entry.window, from: current, to: destination) {}
         Log.write("Tamaño original restaurado al salir de la zona: \(entry.window.processName) \(Int(size.width))x\(Int(size.height))")
     }
@@ -316,6 +336,19 @@ final class WindowManager {
         guard Accessibility.isTrusted(prompt: false) else { return }
         while let saved = undoStack.popLast() {
             guard saved.window.frame != nil else { continue }          // la ventana ya no existe
+            setGoal(saved.window, nil)
+            // Si venía de otra zona, vuelve a contar como colocada en ella; si no, vuelve a ser una ventana suelta. Sin esto
+            // parecería haberse salido de la zona deshecha y recuperaría su tamaño original.
+            if let i = tracked.firstIndex(where: { $0.window.sameWindow(as: saved.window) }) {
+                if let zone = saved.zone {
+                    tracked[i].zone = zone
+                    tracked[i].pending = 0
+                    tracked[i].placed = saved.frame
+                    tracked[i].placedAt = Date()
+                } else {
+                    tracked.remove(at: i)
+                }
+            }
             animate(saved.window, from: saved.window.frame ?? saved.frame, to: saved.frame) {}
             Hud.showText(tr("Colocación deshecha"))
             return
@@ -370,7 +403,7 @@ final class WindowManager {
             tracked[i].zone = (tracked[i].zone ?? frame).union(frame)     // al redimensionar no cuenta como «salirse»
             tracked[i].placed = frame
             tracked[i].placedAt = Date()
-            Log.write("Tamaño apuntado tras redimensionar con el ratón: (tracked[i].window.processName) (Int(frame.width))x(Int(frame.height))")
+            Log.write("Tamaño apuntado tras redimensionar con el ratón: \(tracked[i].window.processName) \(Int(frame.width))x\(Int(frame.height))")
         }
     }
 
@@ -381,6 +414,8 @@ final class WindowManager {
             lastNormal = nil
             return
         }
+        // Solo con las zonas de su propio monitor: nunca se lleva una ventana a otra pantalla.
+        guard Screens.id(intersecting: frame) == engine.monitorInUse else { return }
         if window.isFullScreen { return }                           // pantalla completa (botón verde): se deja como está
         guard Geometry.isMaximized(frame, in: Screens.usable) else {
             lastNormal = Saved(window: window, frame: frame)
@@ -422,8 +457,8 @@ final class WindowManager {
         for i in tracked.indices.reversed() {
             guard i < tracked.count, let zone = tracked[i].zone else { continue }
             let window = tracked[i].window
-            guard let frame = window.frame else {                       // la ventana ya no existe
-                tracked.remove(at: i)
+            guard let frame = window.frame else {
+                if window.isGone { tracked.remove(at: i) }              // si la app solo está colgada, se conserva su tamaño
                 continue
             }
             if isGame(window) || window.isFullScreen || window.isMinimized

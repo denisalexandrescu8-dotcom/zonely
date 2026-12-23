@@ -4,7 +4,7 @@ let logKey = '';
 let stickBottom = true;
 
 async function paintLog() {
-  if (document.hidden) return;
+  if (document.hidden || $('app').dataset.view !== 'registro') return;      // solo se lee el archivo si se está mirando
   const lines = await window.zones.readLog();
   const key = lines.join('\n');
   if (key === logKey) return;

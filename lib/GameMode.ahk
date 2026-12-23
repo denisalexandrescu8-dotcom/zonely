@@ -22,6 +22,14 @@ GameRestoreAll() {
             try LeaveGameMode(hwnd)
 }
 
+; Ventanas en modo juego que siguen abiertas (mientras haya alguna, no se instalan actualizaciones solas).
+GameCount() {
+    n := 0
+    for hwnd in GameSaved
+        n += WinExist(hwnd) ? 1 : 0
+    return n
+}
+
 ; Líneas "game=" para sobrevivir a una recarga del motor.
 GameResumeLines() {
     out := ""
@@ -55,8 +63,8 @@ ToggleGameMode(target := 0, keep := false) {
 GameZone(hwnd) {
     pick := Config.GameZoneOf.Has(Config.ProfileName) ? Config.GameZoneOf[Config.ProfileName] : "auto"
     if pick = "auto"
-        return ZoneOf(hwnd)
-    return Config.Zones.Has(pick) ? Config.Zones[pick] : Config.Zones["A"]
+        return ZoneOf(hwnd).Whole
+    return (Config.Zones.Has(pick) ? Config.Zones[pick] : Config.Zones["A"]).Whole      ; un juego usa la zona entera, barra de tareas incluida
 }
 
 EnterGameMode(hwnd, keep := false) {

@@ -2,7 +2,17 @@
 ; El motor (ZonelyEngine.exe) vive junto al panel y arranca con Windows.
 
 !macro customInit
-  ; Si el motor está en marcha, se cierra para poder reemplazar sus archivos al actualizar.
+  ; Si el motor está en marcha, primero se le pide que se cierre: así devuelve su aspecto a las ventanas en modo juego.
+  ; Si no responde, se cierra a la fuerza para poder reemplazar sus archivos.
+  Push $0
+  ClearErrors
+  FileOpen $0 "$APPDATA\Zonely\ipc\cmd.txt" w
+  IfErrors +4
+  FileWrite $0 "quit$\r$\n"
+  FileClose $0
+  Sleep 2500
+  ClearErrors
+  Pop $0
   nsExec::Exec 'taskkill /F /IM ZonelyEngine.exe'
 !macroend
 

@@ -1,0 +1,74 @@
+// Lectura y escritura de zones.ini como texto (conserva comentarios y orden). Sin Electron: se prueba con Node.
+
+function parseIni(text) {
+  const out = {};
+  let section = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith(';')) continue;
+    const m = line.match(/^\[(.+)\]$/);
+    if (m) { section = m[1]; out[section] = {}; continue; }
+    const kv = line.match(/^([^=]+)=(.*)$/);
+    if (kv && section) out[section][kv[1].trim()] = kv[2].trim();
+  }
+  return out;
+}
+
+function setIniValue(text, section, key, value) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  let secStart = -1, secEnd = lines.length, done = false;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    const m = t.match(/^\[(.+)\]$/);
+    if (m) {
+      if (secStart >= 0) { secEnd = i; break; }
+      if (m[1] === section) secStart = i;
+      continue;
+    }
+    if (secStart >= 0 && !t.startsWith(';') && t.includes('=') && t.split('=')[0].trim() === key) {
+      lines[i] = `${key}=${value}`;
+      done = true;
+    }
+  }
+  if (!done) {
+    if (secStart < 0) { lines.push('', `[${section}]`, `${key}=${value}`); }
+    else {
+      let at = secEnd;
+      while (at > secStart + 1 && lines[at - 1].trim() === '') at--;   // tras la última línea con contenido
+      lines.splice(at, 0, `${key}=${value}`);
+    }
+  }
+  return lines.join(eol);
+}
+
+function removeIniKey(text, section, key) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  let inSec = false;
+  return lines.filter((raw) => {
+    const t = raw.trim();
+    const m = t.match(/^\[(.+)\]$/);
+    if (m) { inSec = m[1] === section; return true; }
+    return !(inSec && !t.startsWith(';') && t.includes('=') && t.split('=')[0].trim() === key);
+  }).join(eol);
+}
+
+function removeIniSection(text, section) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const out = [];
+  let skip = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const m = raw.trim().match(/^\[(.+)\]$/);
+    if (m) skip = m[1] === section;
+    if (!skip) out.push(raw);
+  }
+  return out.join(eol);
+}
+
+function appendSection(text, section, lines) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  return text.replace(/\s*$/, '') + eol + eol + `[${section}]` + eol + lines.join(eol) + eol;
+}
+
+module.exports = { parseIni, setIniValue, removeIniKey, removeIniSection, appendSection };

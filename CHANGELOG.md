@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 0.63.0
+- **Actualizaciones:** la comprobación en segundo plano ya no trae el panel al frente; si está abierto, se hace al cerrarlo. Abrir Zonely mientras se actualiza vuelve a enseñar el panel. No se instala nada solo mientras haya una ventana en modo juego.
+- **Windows: las zonas respetan la barra de tareas.** Terminan donde empieza la barra, para que no tape las ventanas. El modo juego y la capa oscura siguen usando la altura completa. Se puede apagar en Ajustes → *Respetar la barra de tareas* (`[General] AvoidTaskbar`).
+- **Mac: cada monitor tiene sus perfiles desde el arranque**, también los que se conectan después, como ya ocurría en Windows. El vigilante nunca lleva una ventana a otra pantalla.
+- **Mac: deshacer devuelve la ventana a la zona anterior** sin que después recupere su tamaño original.
+- **Cada monitor conserva sus perfiles al reconectarlo:** se identifica por el propio dispositivo y no por el número que le da el sistema. Lo que ya tenías se pasa solo al cambiar de versión.
+- **El encaje y el vigilante se recuerdan al reiniciar.** Las órdenes seguidas del panel ya no se pisan entre sí.
+- **Windows:** al actualizar, el motor se cierra de forma ordenada y las ventanas en modo juego recuperan su aspecto. Zonely se adapta sola si cambian los monitores o la barra de tareas, y comprueba menos veces las ventanas en reposo.
+- **Mac:** una app colgada ya no bloquea Zonely, y el registro no crece sin límite.
+- **Instalador de Mac por Terminal:** no instala nada si no puede comprobar la descarga, y no borra la versión anterior hasta tener la nueva copiada.
+
 ## 0.62.1
 - **macOS:** el vigilante de maximizado y los atajos que actúan sobre una ventana usan el monitor que contiene la mayor parte de esa ventana. Esto evita aplicar el perfil de otra pantalla cuando la ventana se maximiza cerca de un límite o durante la animación de macOS.
 

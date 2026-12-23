@@ -33,7 +33,7 @@ DimRefresh() {
             g.BackColor := "000000"
             DimGuis[name] := g
         }
-        z := Config.Zones[name]
+        z := Config.Zones[name].Whole                 ; también cubre la barra de tareas
         DimGuis[name].Show("NA x" z.X " y" z.Y " w" z.W " h" z.H)
         WinSetTransparent(Round(Config.DimOpacity * 255 / 100), DimGuis[name].Hwnd)
     }

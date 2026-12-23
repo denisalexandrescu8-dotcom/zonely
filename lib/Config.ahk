@@ -13,6 +13,7 @@ class Zone {
         this.Y := y
         this.W := w
         this.H := h
+        this.Whole := this      ; la misma zona contando la barra de tareas (la usan el modo juego y la capa oscura)
     }
     Right  => this.X + this.W
     Bottom => this.Y + this.H
@@ -29,7 +30,12 @@ class Config {
     static MonH := 0
     static MonLeft := 0           ; esquina superior izquierda de ese monitor en el escritorio virtual
     static MonTop := 0
-    static MonId := ""            ; nombre de Windows del monitor elegido (\\.\DISPLAY2)
+    static AreaLeft := 0          ; parte del monitor que se reparten las zonas: sin la barra de tareas (AvoidTaskbar) o entera
+    static AreaTop := 0
+    static AreaW := 0
+    static AreaH := 0
+    static AvoidTaskbar := true   ; [General] AvoidTaskbar: las zonas dejan libre la barra de tareas
+    static MonId := ""            ; identificador estable del monitor elegido (Monitors.ahk)
     static DesignW := 0           ; tamaño para el que están escritas las zonas de zones.ini ([Monitor] Width/Height)
     static DesignH := 0
     static DimOpacity := 85
@@ -49,13 +55,14 @@ class Config {
     ; principal: el resto del motor sigue trabajando con `Config.Zones`, `Config.MonW`… sin enterarse.
     static MainId := ""
     static Parked := Map()
-    static CtxFields := ["ProfileOrder", "GameZoneOf", "Profiles", "ProfileName", "MonW", "MonH", "MonLeft", "MonTop", "MonId", "DesignW", "DesignH"]
+    static CtxFields := ["ProfileOrder", "GameZoneOf", "Profiles", "ProfileName", "MonW", "MonH", "MonLeft", "MonTop", "AreaLeft", "AreaTop", "AreaW", "AreaH", "MonId", "DesignW", "DesignH"]
 
     ; Carga el .ini completo. Lanza Error con mensaje claro si algo no cuadra.
     static Load() {
         if !FileExist(this.IniPath)
             throw Error("No encuentro " this.IniPath)
 
+        this.AvoidTaskbar := IniRead(this.IniPath, "General", "AvoidTaskbar", 1) = 1
         this.DesignW := Integer(IniRead(this.IniPath, "Monitor", "Width", 5120))
         this.DesignH := Integer(IniRead(this.IniPath, "Monitor", "Height", 1440))
         this._ResolveMonitor(IniRead(this.IniPath, "Monitor", "Id", ""))
@@ -76,7 +83,7 @@ class Config {
     }
 
     ; Nombre de archivo de un monitor (como en el panel): \.DISPLAY2 -> _DISPLAY2.
-    static Slug(id) => RegExReplace(id, "[^\w-]+", "_")
+    static Slug(id) => MonitorSlug(id)
 
     ; Los demás monitores con zonas: uno por archivo monitors\<monitor>.ini (lo escribe el panel con el mismo formato que
     ; zones.ini). Solo cuentan los que están conectados ahora.
@@ -118,7 +125,7 @@ class Config {
         ; Cada pantalla conectada tiene contexto desde el arranque, aunque nunca se haya elegido
         ; en el panel. Los monitores conectados después se aprovisionan de forma perezosa en Use().
         Loop MonitorGetCount() {
-            id := MonitorGetName(A_Index)
+            id := MonitorIdOf(A_Index)
             if id != this.MainId && !this.Parked.Has(id)
                 this._ProvisionMonitor(id)
         }
@@ -126,7 +133,7 @@ class Config {
 
     static MonitorConnected(id) {
         Loop MonitorGetCount()
-            if MonitorGetName(A_Index) = id
+            if MonitorIdOf(A_Index) = id
                 return true
         return false
     }
@@ -162,7 +169,7 @@ class Config {
         if !FileExist(path) {
             try {
                 FileCopy(this.IniPath, path, 1)
-                IniWrite(id, path, "Monitor", "Id")
+                IniSet(path, "Monitor", "Id", id)
             } catch Error as e {
                 try Log("No pude crear el perfil del monitor " id ": " e.Message, "WARN")
                 return false
@@ -214,7 +221,7 @@ class Config {
         Loop MonitorGetCount() {
             MonitorGet(A_Index, &l, &t, &r, &b)
             if x >= l && x < r && y >= t && y < b
-                return MonitorGetName(A_Index)
+                return MonitorIdOf(A_Index)
         }
         return ""
     }
@@ -240,7 +247,7 @@ class Config {
     ; si va bien devuelve "" y conserva el perfil activo (la recarga automática solo continúa si es válido).
     static TryLoad() {
         names := ["ProfileOrder", "GameZoneOf", "Profiles", "ProfileName", "MonW", "MonH", "MonLeft", "MonTop", "MonId"
-            , "MainId", "Parked", "DesignW", "DesignH", "DimOpacity", "SnapHalves"
+            , "AreaLeft", "AreaTop", "AreaW", "AreaH", "AvoidTaskbar", "MainId", "Parked", "DesignW", "DesignH", "DimOpacity", "SnapHalves"
             , "RestoreOnLeave", "SnapEnabled", "SnapKey", "WatcherEnabled", "WatcherInterval", "ExcludeProcesses"
             , "ExcludeClasses", "GameProcesses", "AnimateWindows"]
         old := Map()
@@ -406,19 +413,26 @@ class Config {
             throw Error("[" section "] zona " key " se sale del monitor (" this.DesignW "x" this.DesignH ")")
         ; Las zonas del .ini son relativas al monitor: se escalan a su tamaño real (si es el mismo, no cambia nada)
         ; y se desplazan a su posición en el escritorio, así que el resto del motor trabaja con coordenadas absolutas.
-        sx := this.MonW / this.DesignW, sy := this.MonH / this.DesignH
-        x0 := Round(z.X * sx), x1 := Round(z.Right * sx), y0 := Round(z.Y * sy), y1 := Round(z.Bottom * sy)
-        return Zone(key, this.MonLeft + x0, this.MonTop + y0, x1 - x0, y1 - y0)
+        ; Se reparten el área útil, para que la barra de tareas no tape las ventanas; `Whole` es la zona sin descontarla.
+        out := this._Scale(z, this.AreaLeft, this.AreaTop, this.AreaW, this.AreaH)
+        out.Whole := this._Scale(z, this.MonLeft, this.MonTop, this.MonW, this.MonH)
+        return out
     }
 
-    ; Busca el monitor elegido en [Monitor] Id (nombre de Windows, p. ej. \\.\DISPLAY2). Sin Id, o si ya no está
+    static _Scale(z, left, top, w, h) {
+        sx := w / this.DesignW, sy := h / this.DesignH
+        x0 := Round(z.X * sx), x1 := Round(z.Right * sx), y0 := Round(z.Y * sy), y1 := Round(z.Bottom * sy)
+        return Zone(z.Name, left + x0, top + y0, x1 - x0, y1 - y0)
+    }
+
+    ; Busca el monitor elegido en [Monitor] Id (nombre de Windows, ver Monitors.ahk). Sin Id, o si ya no está
     ; conectado, se usa el principal.
     static _ResolveMonitor(id) {
         idx := MonitorGetPrimary()
         if id != "" {
             found := false
             Loop MonitorGetCount() {
-                if MonitorGetName(A_Index) = id {
+                if MonitorIdOf(A_Index) = id {
                     idx := A_Index, found := true
                     break
                 }
@@ -428,7 +442,10 @@ class Config {
         }
         MonitorGet(idx, &l, &t, &r, &b)
         this.MonLeft := l, this.MonTop := t, this.MonW := r - l, this.MonH := b - t
-        this.MonId := MonitorGetName(idx)
+        if this.AvoidTaskbar
+            MonitorGetWorkArea(idx, &l, &t, &r, &b)
+        this.AreaLeft := l, this.AreaTop := t, this.AreaW := r - l, this.AreaH := b - t
+        this.MonId := MonitorIdOf(idx)
     }
 
     ; ¿Está este punto del escritorio dentro del monitor elegido?

@@ -12,6 +12,8 @@ RestoreMouseDownSizes := Map()
 
 ; El temporizador solo corre mientras hay ventanas apuntadas (RestoreArm lo enciende, RestoreTick lo apaga al quedarse sin
 ; ninguna): en reposo no despierta el procesador.
+RestoreFastUntil := 0        ; hasta cuándo se mira a menudo (justo después de colocar una ventana o de soltar el ratón)
+
 StartRestore() {
     RestoreArm()
 }
@@ -71,13 +73,17 @@ RestoreMouseUp() {
         RestoreArm()
     }
     RestoreMouseDownSizes := Map()
+    RestoreArm()                               ; quizá se acaba de sacar una ventana de su zona
 }
 
 ~*LButton Up::RestoreMouseUp()
 
 RestoreArm() {
-    if ZoneOrig.Count > 0
-        SetTimer(RestoreTick, 60)
+    global RestoreFastUntil
+    if ZoneOrig.Count = 0
+        return
+    RestoreFastUntil := A_TickCount + 3000
+    SetTimer(RestoreTick, 60)
 }
 
 ; Rectángulo "normal" (el que tendría sin maximizar), útil si la ventana estaba maximizada.
@@ -103,9 +109,10 @@ RestoreNote(hwnd) {
             WinGetPos(&x, &y, &w, &h, hwnd)
             r := [x, y, w, h]
         }
-        if r[3] > 50 && r[4] > 50
+        if r[3] > 50 && r[4] > 50 {
             ZoneOrig[hwnd] := Map("w", r[3], "h", r[4], "zone", "", "pending", 0)
             RestoreArm()
+        }
     }
 }
 
@@ -168,6 +175,8 @@ RestoreTick() {
         SetTimer(RestoreTick, 0)                    ; nada apuntado: se para hasta que haya otra ventana
         return
     }
+    if A_TickCount > RestoreFastUntil
+        SetTimer(RestoreTick, 1000)                 ; en reposo basta con una vez por segundo
     if A_IsSuspended || !Config.RestoreOnLeave || !Config.AnyZoned()
         return
     if GetKeyState("LButton")

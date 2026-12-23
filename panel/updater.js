@@ -112,6 +112,7 @@ let log = () => {};
 let busy = false;
 let progressHooked = false;
 let language = () => 'es';
+let isGameMode = () => false;                      // ¿hay una ventana en modo juego? Entonces no se instala nada sin preguntar
 let isAuto = () => true;                            // ¿actualizar automáticamente? (Ajustes → Actualizaciones, [General] AutoUpdate)
 
 function init(options) {
@@ -119,6 +120,7 @@ function init(options) {
   current = options.version || current;
   log = options.logger || log;
   isAuto = options.isAuto || isAuto;
+  isGameMode = options.isGameMode || isGameMode;
   language = options.language || language;
   if (!enabled()) return;
   // Con la actualización automática activada, el motor lanza cada pocas horas el panel sin ventana (--background-update)
@@ -128,13 +130,15 @@ function init(options) {
 
 // Modo sin ventana (lo lanza el motor): busca, descarga e instala sin preguntar ni enseñar nada, y se cierra.
 async function runBackground() {
-  const limit = setTimeout(() => app.quit(), 20 * 60 * 1000);     // por si algo se queda colgado
+  // Si mientras tanto se ha abierto el panel, el proceso ya no se cierra solo: lo cierra el usuario.
+  const quit = () => { if (!parent()) app.quit(); };
+  const limit = setTimeout(quit, 20 * 60 * 1000);               // por si algo se queda colgado
   try {
     // Con la actualización automática se instala sola; sin ella, se avisa (una sola vez por versión) con una ventana de pregunta.
     if (enabled()) await check(false, true);
   } finally {
     clearTimeout(limit);
-    app.quit();
+    quit();
   }
 }
 
@@ -179,6 +183,26 @@ async function check(manual, background = false) {
   } finally {
     busy = false;
   }
+}
+
+// ¿Se puede instalar ahora sin preguntar? No si hay una ventana en modo juego (cerrar el motor la sacaría de él).
+function postponed(version) {
+  if (!isGameMode()) return false;
+  log('INFO', `Actualizaciones: ${version} se deja para más tarde (hay una ventana en modo juego)`);
+  return true;
+}
+
+// Descargada: ¿reiniciar ahora o al cerrar Zonely?
+async function askRestart(version) {
+  const { response } = await box({
+    type: 'info',
+    buttons: [tr('Reiniciar y actualizar'), tr('Al cerrar Zonely')],
+    defaultId: 0,
+    cancelId: 1,
+    message: tr('Zonely {version} está lista', { version }),
+    detail: tr('Para terminar, Zonely se cierra y se vuelve a abrir. Si prefieres esperar, se instalará cuando cierres la aplicación.'),
+  });
+  return response === 0;
 }
 
 async function upToDate(manual) {
@@ -231,24 +255,18 @@ async function checkWindows(manual, background) {
   log('INFO', `Actualizaciones: hay una versión nueva (${info.version})`);
   const silent = background && !manual && isAuto();       // en segundo plano con la actualización automática no se pregunta nada
   if (background && !silent && !manual && wasAsked(info.version)) return { status: 'later', version: info.version };
+  if (silent && postponed(info.version)) return { status: 'later', version: info.version };
   if (!silent && !(await ask(info.version))) return { status: 'later', version: info.version };
 
   await autoUpdater.downloadUpdate();
   progress(-1);
-  if (silent) {
+  if (silent && !parent()) {                       // si se ha abierto el panel durante la descarga, se pregunta
+    if (postponed(info.version)) return { status: 'later', version: info.version };
     log('INFO', `Actualizaciones: ${info.version} descargada; instalando en segundo plano`);
     autoUpdater.quitAndInstall(true, false);       // silencioso y sin abrir el panel: el instalador vuelve a arrancar el motor
     return { status: 'downloaded', version: info.version };
   }
-  const { response } = await box({
-    type: 'info',
-    buttons: [tr('Reiniciar y actualizar'), tr('Al cerrar Zonely')],
-    defaultId: 0,
-    cancelId: 1,
-    message: tr('Zonely {version} está lista', { version: info.version }),
-    detail: tr('Para terminar, Zonely se cierra y se vuelve a abrir. Si prefieres esperar, se instalará cuando cierres la aplicación.'),
-  });
-  if (response === 0) {
+  if (await askRestart(info.version)) {
     log('INFO', 'Actualizaciones: instalando y reiniciando');
     autoUpdater.quitAndInstall(true, true);        // silencioso y se vuelve a abrir
   } else {
@@ -290,6 +308,7 @@ async function checkMac(manual, background) {
     return { status: 'available', version: latest };
   }
 
+  if (silent && postponed(latest)) return { status: 'later', version: latest };
   if (!silent && !(await ask(latest))) return { status: 'later', version: latest };
 
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zonely-update-')), dmg.name);
@@ -305,10 +324,19 @@ async function checkMac(manual, background) {
     throw new Error('la suma de comprobación de la descarga no coincide: no se instala');
   }
 
-  log('INFO', `Actualizaciones: instalando ${latest} en ${bundle}`);
+  const discard = () => fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  if (silent && !parent() && postponed(latest)) { discard(); return { status: 'later', version: latest }; }
   const script = path.join(path.dirname(file), 'install.sh');
   fs.writeFileSync(script, MAC_INSTALL_SCRIPT, { mode: 0o755 });
-  spawn('/bin/bash', [script, bundle, file, String(process.pid), silent ? 'background' : 'open'], { detached: true, stdio: 'ignore' }).unref();
+  const install = (mode) => {
+    log('INFO', `Actualizaciones: instalando ${latest} en ${bundle}`);
+    spawn('/bin/bash', [script, bundle, file, String(process.pid), mode], { detached: true, stdio: 'ignore' }).unref();
+  };
+  if (silent && parent() && !(await askRestart(latest))) {       // se ha abierto el panel durante la descarga: se instala al cerrarlo
+    app.once('will-quit', () => install('background'));
+    return { status: 'downloaded', version: latest };
+  }
+  install(silent && !parent() ? 'background' : 'open');
   app.quit();                                     // el guion espera a que Zonely se cierre y la sustituye; después abre el panel (o, en segundo plano, solo arranca el motor)
   return { status: 'downloaded', version: latest };
 }

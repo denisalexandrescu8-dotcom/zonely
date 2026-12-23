@@ -68,6 +68,7 @@ Con **Recuperar tamaño** activado, Zonely devuelve la ventana a su tamaño ante
 - **Idioma:** cambia el idioma del panel, de los avisos y de los menús. En modo automático se usa el idioma del sistema.
 - **Vigilante:** cuando una ventana de una zona se maximiza para ocupar todo el monitor, intenta devolverla a su zona. Puedes excluir procesos o clases de ventana para que se maximicen libremente.
 - **Animar al colocar:** suaviza el movimiento hacia la zona. Se desactiva cuando el sistema tiene activada la opción de reducir movimiento.
+- **Respetar la barra de tareas (Windows):** las zonas terminan donde empieza la barra de tareas. El modo juego y la capa oscura siguen usando la altura completa.
 - **Barra de menús (macOS):** muestra u oculta el icono de Zonely en la barra de menús. Los atajos continúan disponibles aunque se oculte.
 - **Modo juego:** elige por perfil la zona a usar o deja `Auto` para respetar la zona donde ya está la ventana. En Windows el modo juego puede quitar los bordes; macOS conserva los bordes de las aplicaciones.
 - **Lista de juegos:** los procesos de `Games=` en `zones.ini` quedan fuera del encaje automático, del vigilante y de la recuperación de tamaño. Por defecto, la lista incluye `RainbowSix.exe`; edítala si quieres añadir o quitar juegos.

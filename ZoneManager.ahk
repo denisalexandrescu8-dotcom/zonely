@@ -18,6 +18,7 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 
 #Include lib\Log.ahk
 #Include lib\Strings.ahk
+#Include lib\Monitors.ahk
 #Include lib\Config.ahk
 #Include lib\Tray.ahk
 #Include lib\Zones.ahk
@@ -31,6 +32,10 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 #Include lib\Hotkeys.ahk
 #Include lib\Ipc.ahk
 #Include lib\Updates.ahk
+
+try MigrateMonitorIds()
+catch Error as e
+    Log("No pude actualizar los identificadores de monitor: " e.Message, "WARN")
 
 try {
     Config.Load()

@@ -320,6 +320,7 @@ final class IpcTests: XCTestCase {
         XCTAssertEqual(object["dimLevel"] as? Int, 70)
         XCTAssertEqual(object["paused"] as? Bool, false)
         XCTAssertTrue(object["target"] is NSNull)
+        XCTAssertEqual(object["game"] as? Int, 0)
     }
 
     func testMonitorFileNamesMatchThePanel() {
@@ -335,5 +336,69 @@ final class IpcTests: XCTestCase {
         XCTAssertEqual(array.count, rows.count)
         XCTAssertEqual(array.first?["id"], "ZoneMaximize")
         XCTAssertEqual(array.first?["default"], "^!z")
+    }
+}
+
+final class QueueAndFilesTests: XCTestCase {
+    private var dir: URL!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("zonely-files-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    private func write(_ name: String, _ text: String) throws {
+        try text.write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    private func read(_ name: String) -> String? {
+        try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
+    }
+
+    func testCommandsAreTakenInOrderAndOnlyOnce() throws {
+        try write("cmd-00000000000000002.txt", "watch\n")
+        try write("cmd-00000000000000001.txt", "profile dual\n")
+        try write("cmd-00000000000000003.tmp", "quit\n")
+        try write("state.json", "{}")
+        XCTAssertEqual(Ipc.takeCommands(from: dir), [.profile("dual"), .watch])
+        XCTAssertEqual(Ipc.takeCommands(from: dir), [])
+        XCTAssertNotNil(read("state.json"))
+        XCTAssertNotNil(read("cmd-00000000000000003.tmp"), "una orden a medio escribir no se toca")
+        try write("cmd.txt", "quit\n")                       // el formato antiguo, que usa el instalador de Windows
+        XCTAssertEqual(Ipc.takeCommands(from: dir), [.quit])
+    }
+
+    func testSettingAnIniKeyKeepsEverythingElse() {
+        let text = "; nota\r\n[Watcher]\r\nEnabled=1\r\n; fin\r\n\r\n[Snap]\r\nKey=Alt\r\n"
+        XCTAssertEqual(IniFile.setting(text, "Watcher", "Enabled", "0"), text.replacingOccurrences(of: "Enabled=1", with: "Enabled=0"))
+        XCTAssertEqual(IniFile.setting("[A]\nx=1\n\n[B]\ny=2\n", "A", "z", "3"), "[A]\nx=1\nz=3\n\n[B]\ny=2\n")
+        XCTAssertEqual(IniFile(text: IniFile.setting("[A]\nx=1\n", "C", "z", "3")).value("C", "z"), "3")
+    }
+
+    func testNewMonitorGetsACopyOfTheProfiles() throws {
+        let main = try Config(ini: IniFile(text: "[General]\nProfile=dual\n[Monitor]\nWidth=5120\nHeight=1440\n[Profile.dual]\nA=0,0,2560,1440\nB=2560,0,2560,1440\nGameZone=B\n[Profile.normal]\nA=0,0,5120,1440\n"))
+        XCTAssertTrue(MonitorFiles.provision(id: "AB-12", from: main, active: "dual", in: dir))
+        let copy = try Config.load(from: dir.appendingPathComponent("AB-12.ini"))
+        XCTAssertEqual(copy.monitorId, "AB-12")
+        XCTAssertEqual(copy.startProfile, "dual")
+        XCTAssertEqual(copy.profiles, main.profiles)
+        XCTAssertFalse(MonitorFiles.provision(id: "AB-12", from: main, active: "normal", in: dir), "no pisa lo que ya hay")
+    }
+
+    func testMonitorFilesMoveToTheStableId() throws {
+        try write("zones.ini", "[Monitor]\nWidth=100\nId=3\n")
+        try write("3.ini", "[Monitor]\nId=3\n")
+        try write("3.last", "dual")
+        try write("3.json", "viejo")
+        try write("AB-12.json", "nuevo")
+        let ini = dir.appendingPathComponent("zones.ini")
+        MonitorFiles.migrate(old: "3", new: "AB-12", ini: ini, in: dir)
+        XCTAssertEqual(IniFile(text: read("zones.ini") ?? "").value("Monitor", "Id"), "AB-12")
+        XCTAssertEqual(IniFile(text: read("AB-12.ini") ?? "").value("Monitor", "Id"), "AB-12")
+        XCTAssertEqual(read("AB-12.last"), "dual")
+        XCTAssertEqual(read("AB-12.json"), "nuevo", "lo que ya existía con el identificador nuevo se respeta")
+        XCTAssertNil(read("3.ini"))
     }
 }

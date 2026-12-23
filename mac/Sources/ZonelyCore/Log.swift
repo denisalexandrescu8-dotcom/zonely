@@ -11,6 +11,15 @@ public enum Log {
         return f
     }()
 
+    private static let maxSize: UInt64 = 1_048_576
+
+    /// Al pasar de 1 MB, el registro pasa a `gestor.old.log` (como en Windows) y se empieza uno nuevo.
+    private static func rotate() {
+        let old = Paths.logDir.appendingPathComponent("gestor.old.log")
+        try? FileManager.default.removeItem(at: old)
+        try? FileManager.default.moveItem(at: Paths.logFile, to: old)
+    }
+
     public static func write(_ message: String, level: String = "INFO", source: String = "motor") {
         let clean = message.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
         queue.sync {
@@ -18,9 +27,10 @@ public enum Log {
             Paths.ensureDirectories()
             guard let data = line.data(using: .utf8) else { return }
             if let handle = try? FileHandle(forWritingTo: Paths.logFile) {
-                defer { try? handle.close() }
-                _ = try? handle.seekToEnd()
+                let size = (try? handle.seekToEnd()) ?? 0
                 try? handle.write(contentsOf: data)
+                try? handle.close()
+                if size > maxSize { rotate() }
             } else {
                 try? data.write(to: Paths.logFile)
             }

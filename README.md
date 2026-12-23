@@ -21,6 +21,7 @@ Zonely splits a big monitor into independent **zones** and puts your windows in 
 - **Maximize watcher** — a window maximized across the whole monitor goes back to its zone; you can exclude specific apps.
 - **Restore on leave** — take a window out of a zone and it gets its original size back.
 - **Game mode** — borderless window in the zone you choose, or keep the game's own size and center it.
+- **Taskbar aware (Windows):** zones stop where the taskbar begins, so it never covers your windows (you can turn it off in Settings). Game mode still uses the full height.
 - **Dim layer** — darkens the other zone (pure black: pixels off on an OLED) without blocking the mouse.
 - **Games list** — processes in `Games=` (Rainbow Six Siege by default) are never moved or resized automatically.
 - Every shortcut can be changed in the panel. The tray / menu-bar icon also lets you switch profile.
@@ -83,7 +84,7 @@ The GitHub user guide includes the macOS installation and permissions instructio
 | `Win+Alt+D` | Debug window for the active window |
 
 ## How it works
-Two pieces talk through two small files (no network):
+Two pieces talk through small files in the data folder (no network):
 - the **engine** — an [AutoHotkey v2](https://www.autohotkey.com/) script (compiled to `ZonelyEngine.exe` in the installer) that moves windows, listens to shortcuts and runs in the background;
 - the **panel** — an [Electron](https://www.electronjs.org/) app to see the state and change settings. You can close it; the engine keeps working.
 

@@ -3,3 +3,4 @@ ipc/
 node_modules/
 dist/
 .claude/
+mac/.build/

@@ -5,12 +5,13 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node panel.test.js && node updater.test.js",
     "dist": "electron-builder --win"
   },
   "private": true,
   "devDependencies": {
-    "electron": "^44.9.0",
-    "electron-builder": "^26.18.0"
+    "electron": "^44.13.3",
+    "electron-builder": "^26.18.1"
   },
   "author": "Zonely",
   "build": {
@@ -35,6 +36,8 @@
       "nav.js",
       "fonts/**",
       "updater.js",
+      "ini.js",
+      "commands.js",
       "updates.js",
       "i18n.js",
       "locales.js"
@@ -138,6 +141,6 @@
     ]
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.12"
   }
 }
