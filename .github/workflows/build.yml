@@ -157,7 +157,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la release-files
-          cat release-files/SHA256SUMS-*.txt > release-files/SHA256SUMS.txt
+          # La parte de Windows trae saltos de línea CRLF, y con ellos «shasum -c» no encuentra el archivo.
+          cat release-files/SHA256SUMS-*.txt | tr -d '\r' > release-files/SHA256SUMS.txt
           rm release-files/SHA256SUMS-*.txt
           # Las notas llevan los cambios de esta versión (la sección de CHANGELOG.md) y cómo instalarla.
           v="${GITHUB_REF_NAME#v}"
