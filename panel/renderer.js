@@ -95,7 +95,7 @@ function paintOptions() {
   const lg = $('opt-language');
   if (document.activeElement !== lg) lg.value = config.options?.language || 'auto';
   // Opciones guardadas en zones.ini (se leen de la configuración, no del estado del motor).
-  for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']]) {
+  for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-taskbar', 'taskbar'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']]) {
     const el = $(id);
     el.disabled = !state.engineUp && key !== 'autoupdate';        // las actualizaciones no dependen del motor
     if (document.activeElement !== el) el.checked = !!config.options?.[key];
@@ -194,8 +194,14 @@ async function refresh() {
   window.onPanelPaint?.();
 }
 
+// Encaje y vigilante: se aplican ya en el motor y se guardan en zones.ini, para que sigan igual al reiniciar.
+async function saveToggle(key, on) {
+  await window.zones.send({ type: key, value: on ? 'on' : 'off' });
+  await window.zones.setOption(key, on);
+  refresh();
+}
 $('watcher').addEventListener('change', (e) =>
-  window.zones.send({ type: 'watcher', value: e.target.checked ? 'on' : 'off' }).then(refresh));
+  saveToggle('watcher', e.target.checked));
 // Idioma: las opciones salen con su nombre en su propio idioma; «Automático» sigue al sistema. Al cambiarlo se recarga el panel.
 (() => {
   const sel = $('opt-language');
@@ -211,12 +217,12 @@ $('opt-snapkey').addEventListener('change', async (e) => {
   refresh();
 });
 $('snap').addEventListener('change', (e) =>
-  window.zones.send({ type: 'snap', value: e.target.checked ? 'on' : 'off' }).then(refresh));
-for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']])
+  saveToggle('snap', e.target.checked));
+for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-taskbar', 'taskbar'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']])
   $(id).addEventListener('change', async (e) => {
     await window.zones.setOption(key, e.target.checked);                                      // se guarda en zones.ini
     if (key === 'autoupdate') { /* lo lee el actualizador cuando le toca: el motor no se entera */ }
-    else if (key === 'menubar' || key === 'animate') await window.zones.send({ type: 'reload' });                   // el motor de Mac lo aplica al releer zones.ini
+    else if (key === 'menubar' || key === 'animate' || key === 'taskbar') await window.zones.send({ type: 'reload' });                   // el motor de Mac lo aplica al releer zones.ini
     else await window.zones.send({ type: key, value: e.target.checked ? 'on' : 'off' });      // y se aplica ya en el motor
     refresh();
   });

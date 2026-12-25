@@ -37,6 +37,8 @@ final class Engine {
     private var lastAccessibilityWarning = Date.distantPast
     private var mouseUpMonitor: Any?
     private var appChangeObserver: NSObjectProtocol?
+    private var screensObserver: NSObjectProtocol?
+    private var screensReload: DispatchWorkItem?
     private let updates = BackgroundUpdates()
 
     var currentProfileName: String { state.profile }
@@ -70,6 +72,7 @@ final class Engine {
             let size = screen.frame.size
             DefaultIni.createIfMissing(width: Int(size.width), height: Int(size.height))
         }
+        Accessibility.limitWaiting()
         _ = Ipc.takeCommands()                        // descarta órdenes viejas
         hotkeys.onAction = { [weak self] id in
             guard let self = self, !self.state.paused else { return }
@@ -99,6 +102,19 @@ final class Engine {
         }
         appChangeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.watchBurst() }
+        // Al conectar, quitar o cambiar una pantalla se vuelven a leer los monitores (y se preparan los nuevos). macOS avisa
+        // varias veces seguidas: se espera a que termine.
+        screensObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            self.screensReload?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                Log.write("Han cambiado las pantallas: recargando")
+                self?.reloadConfig()
+            }
+            self.screensReload = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        }
         snap.start()
         dim.update()
         updates.start()
@@ -106,6 +122,7 @@ final class Engine {
 
     /// Relee zones.ini y vuelve a registrar los atajos. Si el archivo está mal, se queda lo que había y se anota el motivo.
     func reloadConfig() {
+        for screen in NSScreen.screens { MonitorFiles.migrate(old: Screens.legacyId(of: screen), new: Screens.id(of: screen)) }
         iniStamp = iniModified()
         do {
             let loaded = try Config.load()
@@ -189,8 +206,21 @@ final class Engine {
 
     func toggleWatcher() {
         state.watcher.toggle()
+        saveOption("Watcher", "Enabled", state.watcher ? "1" : "0")
         writeState()
         Hud.showText(state.watcher ? tr("Vigilante activado") : tr("Vigilante desactivado"))
+    }
+
+    /// Guarda un ajuste en zones.ini (sin que cuente como un cambio que obligue a recargar).
+    private func saveOption(_ section: String, _ key: String, _ value: String) {
+        checkIniChanged()                              // por si el panel acaba de escribir: no se pierde ese cambio
+        guard let text = try? String(contentsOf: Paths.iniURL, encoding: .utf8) else { return }
+        do {
+            try IniFile.setting(text, section, key, value).write(to: Paths.iniURL, atomically: true, encoding: .utf8)
+            iniStamp = iniModified()
+        } catch {
+            Log.write("No pude guardar [\(section)] \(key): \(error)", level: "WARN")
+        }
     }
 
     /// Capa oscura (⌃⌥O): la apaga si estaba encendida; si no, oscurece todas las zonas menos la de la ventana activa.
@@ -284,7 +314,8 @@ final class Engine {
             if let id = entry["id"] as? String { entry["profile"] = profileName(ofMonitor: id) }
             return entry
         }
-        Ipc.write(Ipc.stateData(version: version, state: mainState, monitor: selected, monitors: monitors), name: "state.json")
+        Ipc.write(Ipc.stateData(version: version, state: mainState, monitor: selected, monitors: monitors,
+                                gameWindows: windows.gameWindowCount), name: "state.json")
     }
 
     // MARK: - Un contexto por monitor
@@ -318,9 +349,16 @@ final class Engine {
         return ""
     }
 
-    /// Lee monitors/*.ini: los monitores conectados, distintos del elegido, que tienen su propio conjunto de perfiles.
+    /// Lee monitors/*.ini: los monitores conectados, distintos del elegido, cada uno con su propio conjunto de perfiles. Al que
+    /// aún no lo tiene se le crea con una copia de los del elegido, como en Windows.
     private func loadOthers(_ main: Config) {
         others = [:]
+        for screen in NSScreen.screens {
+            let id = Screens.id(of: screen)
+            if id != mainId, MonitorFiles.provision(id: id, from: main, active: mainProfile) {
+                Log.write("Perfiles creados para el monitor \(screen.localizedName)")
+            }
+        }
         let files = (try? FileManager.default.contentsOfDirectory(at: Paths.monitorsDir, includingPropertiesForKeys: nil)) ?? []
         for url in files where url.pathExtension == "ini" {
             guard let c = try? Config.load(from: url), !c.monitorId.isEmpty, c.monitorId != mainId,

@@ -13,8 +13,8 @@ MonitorLabel(id) {
     if MonitorGetCount() < 2
         return ""
     Loop MonitorGetCount()
-        if MonitorGetName(A_Index) = id
-            return MonitorModelName(id, A_Index)
+        if MonitorIdOf(A_Index) = id
+            return MonitorModelName(MonitorGetName(A_Index), A_Index)
     return ""
 }
 

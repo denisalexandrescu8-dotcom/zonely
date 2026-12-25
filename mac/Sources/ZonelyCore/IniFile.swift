@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lector de `zones.ini` (solo lectura: la escritura la hace el panel, que conserva los comentarios).
+/// Lector de `zones.ini`. Lo escribe sobre todo el panel; el motor solo cambia claves sueltas con `setting`.
 /// Ignora líneas vacías y comentarios (`;` o `#` al principio) y los comentarios al final de un valor (` ;`).
 public struct IniFile {
     public private(set) var sections: [String: [String: String]] = [:]
@@ -30,6 +30,34 @@ public struct IniFile {
 
     public init(contentsOf url: URL) throws {
         self.init(text: try String(contentsOf: url, encoding: .utf8))
+    }
+
+    /// El mismo texto con `key=value` en esa sección (la crea si falta). Conserva comentarios, orden y saltos de línea.
+    /// La misma regla está en panel/ini.js (setIniValue).
+    public static func setting(_ text: String, _ section: String, _ key: String, _ value: String) -> String {
+        let eol = text.contains("\r\n") ? "\r\n" : "\n"
+        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var start: Int?
+        var end = lines.count
+        for (i, raw) in lines.enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("["), line.hasSuffix("]") {
+                if start != nil { end = i; break }
+                if line == "[\(section)]" { start = i }
+                continue
+            }
+            guard start != nil, !line.hasPrefix(";"), let eq = line.firstIndex(of: "="),
+                  line[..<eq].trimmingCharacters(in: .whitespaces) == key else { continue }
+            lines[i] = "\(key)=\(value)"
+            return lines.joined(separator: eol)
+        }
+        if let start = start {
+            while end > start + 1, lines[end - 1].trimmingCharacters(in: .whitespaces).isEmpty { end -= 1 }
+            lines.insert("\(key)=\(value)", at: end)
+        } else {
+            lines += ["", "[\(section)]", "\(key)=\(value)"]
+        }
+        return lines.joined(separator: eol)
     }
 
     public func value(_ section: String, _ key: String) -> String? {

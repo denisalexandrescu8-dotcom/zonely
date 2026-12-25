@@ -1,20 +1,31 @@
 // Panel de control del gestor de zonas (proceso principal de Electron).
 // El motor es el script AutoHotkey; aquí solo leemos zones.ini / ipc\state.json
-// y escribimos órdenes en ipc\cmd.txt.
+// y dejamos órdenes en ipc\cmd-*.txt (commands.js).
 const { app, BrowserWindow, ipcMain, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const updater = require('./updater');
+const { parseIni, setIniValue, removeIniKey, removeIniSection, appendSection } = require('./ini');
+const { queueCommand } = require('./commands');
 
 // El motor lanza «Zonely --background-update» para buscar e instalar actualizaciones sin enseñar ninguna ventana.
 const BACKGROUND = process.argv.includes('--background-update');
 
 // Una sola ventana del panel: si se vuelve a abrir (menú Inicio, doble clic en el icono de la bandeja…), se trae al frente la que ya hay.
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = app.requestSingleInstanceLock({ background: BACKGROUND });
 if (!gotLock) app.quit();
-app.on('second-instance', () => {
-  if (!mainWindow) return;
+let updateWhenClosed = false;                     // llegó una comprobación en segundo plano con el panel abierto: se hace al cerrarlo
+let backgroundRunning = false;                    // este proceso está comprobando o instalando sin ventana
+app.on('second-instance', (_e, argv, _cwd, data) => {
+  if ((data && data.background) || argv.includes('--background-update')) {      // lo lanza el motor: no se trae el panel al frente
+    if (mainWindow && autoUpdateEnabled()) updateWhenClosed = true;
+    return;
+  }
+  if (!mainWindow) {                              // se abre Zonely mientras este proceso actualizaba sin ventana: se enseña el panel aquí
+    app.whenReady().then(() => { if (!mainWindow) openPanel(); });
+    return;
+  }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -69,20 +80,6 @@ function ensureIni() {
 const IS_DEV = !app.isPackaged || process.env.ZONELY_DEV === '1';
 
 // ---- zones.ini -> objeto -------------------------------------
-function parseIni(text) {
-  const out = {};
-  let section = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith(';')) continue;
-    const m = line.match(/^\[(.+)\]$/);
-    if (m) { section = m[1]; out[section] = {}; continue; }
-    const kv = line.match(/^([^=]+)=(.*)$/);
-    if (kv && section) out[section][kv[1].trim()] = kv[2].trim();
-  }
-  return out;
-}
-
 function parseZone(s) {
   const [x, y, w, h] = String(s).split(',').map((n) => parseInt(n, 10));
   return { x, y, w, h };
@@ -149,6 +146,7 @@ function readConfig() {
       restore: String(ini.General?.RestoreOnLeave ?? '1') === '1',
       menubar: String(ini.General?.MenuBarIcon ?? '1') === '1',          // solo macOS: icono en la barra de menús
       animate: String(ini.General?.Animations ?? '1') === '1',          // las ventanas se deslizan hasta su zona (Mac y Windows)
+      taskbar: String(ini.General?.AvoidTaskbar ?? '1') === '1',        // solo Windows: las zonas dejan libre la barra de tareas
       snapkey: ['Shift', 'Ctrl', 'Alt'].includes(ini.Snap?.Key) ? ini.Snap.Key : 'Shift',
       language: LANGS.includes(ini.General?.Language) ? ini.General.Language : 'auto',
       autoupdate: String(ini.General?.AutoUpdate ?? '1') === '1',        // actualizar automáticamente
@@ -158,34 +156,6 @@ function readConfig() {
 }
 
 // ---- escritura de zones.ini (conserva comentarios y orden) ------
-function setIniValue(text, section, key, value) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const lines = text.split(/\r?\n/);
-  let secStart = -1, secEnd = lines.length, done = false;
-  for (let i = 0; i < lines.length; i++) {
-    const t = lines[i].trim();
-    const m = t.match(/^\[(.+)\]$/);
-    if (m) {
-      if (secStart >= 0) { secEnd = i; break; }
-      if (m[1] === section) secStart = i;
-      continue;
-    }
-    if (secStart >= 0 && !t.startsWith(';') && t.includes('=') && t.split('=')[0].trim() === key) {
-      lines[i] = `${key}=${value}`;
-      done = true;
-    }
-  }
-  if (!done) {
-    if (secStart < 0) { lines.push('', `[${section}]`, `${key}=${value}`); }
-    else {
-      let at = secEnd;
-      while (at > secStart + 1 && lines[at - 1].trim() === '') at--;   // tras la última línea con contenido
-      lines.splice(at, 0, `${key}=${value}`);
-    }
-  }
-  return lines.join(eol);
-}
-
 function writeIni(edit) {
   const raw = fs.readFileSync(INI, 'utf8');
   const out = edit(raw);
@@ -228,35 +198,6 @@ function writeMonitorFiles(id, set) {
 // ---- perfiles: editar, crear, borrar y un conjunto por monitor ------------------------------------------------------
 const NAME_RE = /^[\p{L}\p{N} _-]{1,24}$/u;
 const zoneText = (z) => `${z.x},${z.y},${z.w},${z.h}`;
-
-function removeIniKey(text, section, key) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const lines = text.split(/\r?\n/);
-  let inSec = false;
-  return lines.filter((raw) => {
-    const t = raw.trim();
-    const m = t.match(/^\[(.+)\]$/);
-    if (m) { inSec = m[1] === section; return true; }
-    return !(inSec && !t.startsWith(';') && t.includes('=') && t.split('=')[0].trim() === key);
-  }).join(eol);
-}
-
-function removeIniSection(text, section) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const out = [];
-  let skip = false;
-  for (const raw of text.split(/\r?\n/)) {
-    const m = raw.trim().match(/^\[(.+)\]$/);
-    if (m) skip = m[1] === section;
-    if (!skip) out.push(raw);
-  }
-  return out.join(eol);
-}
-
-function appendSection(text, section, lines) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  return text.replace(/\s*$/, '') + eol + eol + `[${section}]` + eol + lines.join(eol) + eol;
-}
 
 // Las zonas de un perfil: letras A, B, C… seguidas, dentro del monitor, sin solaparse y no demasiado pequeñas.
 function validateZones(zones, mon) {
@@ -405,10 +346,7 @@ function sendCommand(cmd) {
   if (!ok) throw new Error('Orden no válida');
   const line = ['reload', 'watch', 'quit'].includes(cmd.type) ? cmd.type : `${cmd.type} ${cmd.value}`;
   if (cmd.type === 'quit') { try { fs.writeFileSync(ENGINE_STOPPED, ''); } catch { /* sin marca, solo afecta al arranque automático del panel en macOS */ } }
-  fs.mkdirSync(IPC_DIR, { recursive: true });
-  const tmp = path.join(IPC_DIR, 'cmd.tmp');
-  fs.writeFileSync(tmp, line + '\n');
-  fs.renameSync(tmp, path.join(IPC_DIR, 'cmd.txt'));
+  queueCommand(IPC_DIR, line);
 }
 // Marca de «apagado a mano»: en macOS el panel arranca el motor al abrirse, salvo que el usuario lo haya apagado desde Ajustes.
 const ENGINE_STOPPED = path.join(DATA_DIR, '.engine-stopped');
@@ -478,7 +416,8 @@ ipcMain.handle('log:open', () => { fs.mkdirSync(LOG_DIR, { recursive: true }); i
 ipcMain.handle('log:clear', () => { fs.mkdirSync(LOG_DIR, { recursive: true }); fs.writeFileSync(LOG_FILE, ''); appendLog('INFO', 'Registro limpiado'); });
 ipcMain.handle('log:renderer', (_e, msg) => appendLog('ERROR', `interfaz: ${msg}`));
 ipcMain.handle('config:setOption', (_e, { key, on }) => {
-  const map = { halves: ['Snap', 'Halves'], restore: ['General', 'RestoreOnLeave'], menubar: ['General', 'MenuBarIcon'], animate: ['General', 'Animations'], autoupdate: ['General', 'AutoUpdate'] };
+  const map = { halves: ['Snap', 'Halves'], restore: ['General', 'RestoreOnLeave'], menubar: ['General', 'MenuBarIcon'], animate: ['General', 'Animations'], autoupdate: ['General', 'AutoUpdate'],
+    snap: ['Snap', 'Enabled'], watcher: ['Watcher', 'Enabled'], taskbar: ['General', 'AvoidTaskbar'] };
   if (!map[key]) throw new Error('Opción no válida');
   writeIni((t) => setIniValue(t, map[key][0], map[key][1], on ? '1' : '0'));
 });
@@ -558,21 +497,49 @@ function autoUpdateEnabled() {
   try { return String(parseIni(fs.readFileSync(INI, 'utf8')).General?.AutoUpdate ?? '1') === '1'; } catch { return true; }
 }
 
-app.whenReady().then(() => {
-  if (!gotLock) return;                           // ya hay otro panel abierto: este se cierra solo
-  snapshotMonitor();                              // deja guardado el conjunto de perfiles del monitor con el que arranca
-  if (BACKGROUND) {                               // lo lanza el motor cada pocas horas: sin ventana, busca e instala la actualización
-    if (process.platform === 'darwin' && app.dock) app.dock.hide();
-    appendLog('INFO', `Comprobación de actualizaciones en segundo plano (v${readVersion()})`);
-    updater.init({ getWindow: () => null, version: readVersion(), logger: appendLog, isAuto: autoUpdateEnabled, language: resolveLanguage, background: true });
-    updater.runBackground();
-    return;
-  }
+// ¿Hay alguna ventana en modo juego? Instalar cierra el motor, así que en ese caso se deja para la próxima comprobación.
+function gameModeActive() {
+  const st = readState();
+  return !!st.engineUp && Number(st.game) > 0;
+}
+
+function initUpdater(background) {
+  updater.init({ getWindow: () => mainWindow, version: readVersion(), logger: appendLog, isAuto: autoUpdateEnabled, isGameMode: gameModeActive, language: resolveLanguage, background });
+}
+
+function runBackgroundUpdate() {
+  backgroundRunning = true;
+  updater.runBackground().finally(() => { backgroundRunning = false; });
+}
+
+function openPanel() {
   ensureIni();
+  if (process.platform === 'darwin' && app.dock) app.dock.show();
   appendLog('INFO', `Panel iniciado v${readVersion()}`);
   // macOS instalado: el panel arranca el motor si no está en marcha (el motor evita ser lanzado dos veces).
   if (app.isPackaged && process.platform === 'darwin' && !fs.existsSync(ENGINE_STOPPED)) { try { startEngine(); } catch (e) { appendLog('WARN', `No pude iniciar el motor: ${e.message}`); } }
   createWindow();
-  updater.init({ getWindow: () => mainWindow, version: readVersion(), logger: appendLog, isAuto: autoUpdateEnabled, language: resolveLanguage });
+}
+
+app.whenReady().then(() => {
+  if (!gotLock) return;                           // ya hay otro panel abierto: este se cierra solo
+  snapshotMonitor();                              // deja guardado el conjunto de perfiles del monitor con el que arranca
+  initUpdater(BACKGROUND);
+  if (BACKGROUND) {                               // lo lanza el motor cada pocas horas: sin ventana, busca e instala la actualización
+    if (process.platform === 'darwin' && app.dock) app.dock.hide();
+    appendLog('INFO', `Comprobación de actualizaciones en segundo plano (v${readVersion()})`);
+    runBackgroundUpdate();
+    return;
+  }
+  openPanel();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => {
+  if (backgroundRunning) return;                  // la comprobación en curso cierra el proceso al terminar
+  if (updateWhenClosed) {
+    updateWhenClosed = false;
+    if (process.platform === 'darwin' && app.dock) app.dock.hide();
+    runBackgroundUpdate();
+    return;
+  }
+  app.quit();
+});

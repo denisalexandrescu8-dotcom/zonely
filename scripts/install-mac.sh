@@ -25,8 +25,8 @@ trap cleanup EXIT
 
 echo "Buscando la última versión de Zonely..."
 json="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest")"
-url="$(printf '%s' "$json" | grep -o '"browser_download_url": *"[^"]*mac-arm64\.dmg"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')"
-sums_url="$(printf '%s' "$json" | grep -o '"browser_download_url": *"[^"]*SHA256SUMS\.txt"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')"
+url="$(printf '%s' "$json" | grep -o '"browser_download_url": *"[^"]*mac-arm64\.dmg"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/' || true)"
+sums_url="$(printf '%s' "$json" | grep -o '"browser_download_url": *"[^"]*SHA256SUMS\.txt"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/' || true)"
 [ -n "$url" ] || { echo "No encuentro el instalador de Mac en la última release." >&2; exit 1; }
 
 name="$(basename "$url")"
@@ -34,15 +34,13 @@ dmg="$tmp/$name"
 echo "Descargando $name..."
 curl -fL --progress-bar -o "$dmg" "$url"
 
-if [ -n "$sums_url" ]; then
-  expected="$(curl -fsSL "$sums_url" | grep -F "$name" | awk '{print $1}' | head -1)"
-  actual="$(shasum -a 256 "$dmg" | awk '{print $1}')"
-  if [ -n "$expected" ] && [ "$expected" != "$actual" ]; then
-    echo "La suma de comprobación no coincide: no se instala nada." >&2
-    exit 1
-  fi
-  echo "Suma de comprobación correcta."
-fi
+# Sin una suma con la que comparar tampoco se instala.
+[ -n "$sums_url" ] || { echo "La release no incluye SHA256SUMS.txt: no se instala nada." >&2; exit 1; }
+expected="$(curl -fsSL "$sums_url" | grep -F "$name" | awk '{print $1}' | head -1 || true)"
+[ -n "$expected" ] || { echo "SHA256SUMS.txt no incluye $name: no se instala nada." >&2; exit 1; }
+actual="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+[ "$expected" = "$actual" ] || { echo "La suma de comprobación no coincide: no se instala nada." >&2; exit 1; }
+echo "Suma de comprobación correcta."
 
 # Si Zonely está abierta (panel o motor), se cierra antes de sustituirla.
 osascript -e 'tell application "Zonely" to quit' >/dev/null 2>&1 || true
@@ -55,9 +53,14 @@ mount="$(hdiutil attach "$dmg" -nobrowse -readonly | awk -F'\t' '/\/Volumes\//{p
 app="$(find "$mount" -maxdepth 1 -name '*.app' | head -1)"
 [ -n "$app" ] || { echo "No encuentro la aplicación dentro del .dmg." >&2; exit 1; }
 
-rm -rf "$DEST" 2>/dev/null || sudo rm -rf "$DEST"
-ditto "$app" "$DEST"
-xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+# Primero se copia al lado y solo si ha ido bien se sustituye la anterior: si algo falla, no te quedas sin Zonely.
+as=""
+if [ ! -w "$(dirname "$DEST")" ] || { [ -e "$DEST" ] && [ ! -w "$DEST" ]; }; then as="sudo"; fi
+$as rm -rf "$DEST.new"
+$as ditto "$app" "$DEST.new"
+$as rm -rf "$DEST"
+$as mv "$DEST.new" "$DEST"
+$as xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
 echo "Zonely instalada en $DEST. Abriéndola..."
 open "$DEST"

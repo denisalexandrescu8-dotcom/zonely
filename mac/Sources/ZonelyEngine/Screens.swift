@@ -11,8 +11,16 @@ enum Screens {
         NSScreen.screens.first?.frame.height ?? 1080
     }
 
-    /// Identificador estable de una pantalla (el número de pantalla de macOS).
+    /// Identificador estable de una pantalla: su UUID, que se conserva al reconectarla o reiniciar.
     static func id(of screen: NSScreen) -> String {
+        let number = legacyId(of: screen)
+        guard let display = UInt32(number), let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
+              let text = CFUUIDCreateString(nil, uuid) else { return number }
+        return text as String
+    }
+
+    /// El número de pantalla de macOS: el identificador que se usaba hasta la 0.62.1 (puede cambiar al reconectar pantallas).
+    static func legacyId(of screen: NSScreen) -> String {
         let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         return number.map { String($0.uint32Value) } ?? ""
     }

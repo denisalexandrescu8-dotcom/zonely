@@ -21,6 +21,7 @@ Resumen de 33 segundos, sólo con música (sin voz ni subtítulos): arrastra una
 - **Vigilante de maximizado** — una ventana maximizada a todo el monitor vuelve a su zona; puedes excluir aplicaciones concretas.
 - **Recuperar tamaño** — si sacas una ventana de su zona, recupera su tamaño original.
 - **Modo juego** — ventana sin bordes en la zona que elijas, o conserva el tamaño del juego y lo centra.
+- **Respeta la barra de tareas (Windows):** las zonas terminan donde empieza la barra, para que no tape las ventanas (se puede apagar en Ajustes). El modo juego sigue usando la altura completa.
 - **Capa oscura** — oscurece la otra zona (negro puro: píxeles apagados en un OLED) sin bloquear el ratón.
 - **Lista de juegos** — los procesos de `Games=` (Rainbow Six Siege por defecto) nunca se mueven ni se redimensionan solos.
 - Todos los atajos se pueden cambiar desde el panel. El icono de la bandeja / barra de menús también permite cambiar de perfil.
@@ -83,7 +84,7 @@ La guía de GitHub incluye instrucciones de instalación y permisos para macOS.
 | `Win+Alt+D` | Ventana de depuración de la ventana activa |
 
 ## Cómo funciona
-Dos piezas que hablan por dos ficheros pequeños (sin red):
+Dos piezas que hablan por ficheros pequeños en la carpeta de datos (sin red):
 - el **motor** — un script de [AutoHotkey v2](https://www.autohotkey.com/) (compilado a `ZonelyEngine.exe` en el instalador) que mueve las ventanas, escucha los atajos y trabaja en segundo plano;
 - el **panel** — una app [Electron](https://www.electronjs.org/) para ver el estado y cambiar ajustes. Se puede cerrar: el motor sigue funcionando.
 

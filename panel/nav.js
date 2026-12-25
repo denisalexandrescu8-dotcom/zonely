@@ -52,3 +52,7 @@ Promise.resolve(window.zones?.isDev?.()).then((dev) => {
 if (IS_MAC) {
   for (const el of document.querySelectorAll('.mac-only')) el.hidden = false;
 }
+// Y en Windows, los que solo existen en Windows.
+if (window.zones.platform === 'win32') {
+  for (const el of document.querySelectorAll('.win-only')) el.hidden = false;
+}

@@ -90,6 +90,7 @@ ToggleWatcher(*) {
     else
         StartWatcher()
     TrayWatcherChecked(WatcherOn)
+    SaveOption("Watcher", "Enabled", WatcherOn ? 1 : 0)      ; sigue igual al reiniciar
     Notify(WatcherOn ? T("Vigilante activado") : T("Vigilante desactivado"))
 }
 
