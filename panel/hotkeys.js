@@ -9,6 +9,13 @@ const KEY_LABEL = {
   Space: t('Espacio'), Enter: t('Intro'), Esc: 'Esc', Delete: t('Supr'), Insert: t('Ins'),
 };
 
+// Apartados de la lista. Un atajo que no esté en ninguno sale en el último.
+const HK_GROUPS = [
+  ['Mover ventanas', ['ZoneMaximize', 'MoveToA', 'MoveToB', 'HalfTop', 'HalfBottom', 'CenterA', 'CenterB', 'RestoreOriginal', 'Undo']],
+  ['Juegos', ['GameMode', 'GameModeKeep', 'ToggleCursorLock']],
+  ['Zonely', []],
+];
+
 let hkList = [];            // [{ id, label, default, key, error }]
 let hkKey = '';
 let hkEditing = null;       // { id, mods: Set, key, capturing, msg }
@@ -140,7 +147,14 @@ function paintHotkeys(force) {
     box.appendChild(e);
     return;
   }
-  for (const h of hkList) box.appendChild(rowFor(h));
+  const groupOf = (h) => HK_GROUPS.find(([, ids]) => ids.includes(h.id)) ?? HK_GROUPS.at(-1);
+  for (const group of HK_GROUPS) {
+    const rows = hkList.filter((h) => groupOf(h) === group);
+    if (!rows.length) continue;
+    const title = document.createElement('h4');
+    title.textContent = t(group[0]);
+    box.append(title, ...rows.map(rowFor));
+  }
 }
 
 async function refreshHotkeys() {

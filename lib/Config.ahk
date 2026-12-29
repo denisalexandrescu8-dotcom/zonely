@@ -49,6 +49,7 @@ class Config {
     static ExcludeClasses := []
     static GameProcesses := []         ; juegos: el encaje, el vigilante y la restauración los ignoran por completo
     static CursorLock := true          ; el ratón no sale de la ventana del juego ([CursorLock], ver CursorLock.ahk)
+    static CursorLockAuto := true      ; también en los juegos que detecta solo, aunque no estén en la lista
     static CursorLockOn := []          ; programas activados con el atajo
     static CursorLockOff := []         ; juegos desactivados con el atajo
     static AnimateWindows := true      ; las ventanas se deslizan hasta su zona en vez de aparecer de golpe ([General] Animations)
@@ -75,7 +76,7 @@ class Config {
         if this.Profiles.Count = 0
             throw Error("zones.ini no define ningún perfil [Profile.xxx]")
 
-        this.ProfileName := IniRead(this.IniPath, "General", "Profile", "ultrawide")
+        this.ProfileName := IniText(IniRead(this.IniPath, "General", "Profile", "ultrawide"))
         last := this.LastProfile(this.MonId)               ; el último perfil usado en este monitor gana sobre el del .ini
         if last != "" && this.Profiles.Has(last)
             this.ProfileName := last
@@ -108,7 +109,7 @@ class Config {
                 this._LoadProfiles()
                 if this.Profiles.Count = 0
                     continue
-                this.ProfileName := IniRead(A_LoopFilePath, "General", "Profile", "")
+                this.ProfileName := IniText(IniRead(A_LoopFilePath, "General", "Profile", ""))
                 last := this.LastProfile(id)
                 if last != "" && this.Profiles.Has(last)
                     this.ProfileName := last
@@ -191,7 +192,7 @@ class Config {
             this._LoadProfiles()
             if this.Profiles.Count = 0
                 return false
-            this.ProfileName := IniRead(path, "General", "Profile", saved["ProfileName"])
+            this.ProfileName := IniText(IniRead(path, "General", "Profile", saved["ProfileName"]))
             last := this.LastProfile(id)
             if last != "" && this.Profiles.Has(last)
                 this.ProfileName := last
@@ -252,7 +253,7 @@ class Config {
         names := ["ProfileOrder", "GameZoneOf", "Profiles", "ProfileName", "MonW", "MonH", "MonLeft", "MonTop", "MonId"
             , "AreaLeft", "AreaTop", "AreaW", "AreaH", "AvoidTaskbar", "MainId", "Parked", "DesignW", "DesignH", "DimOpacity", "SnapHalves"
             , "RestoreOnLeave", "SnapEnabled", "SnapKey", "WatcherEnabled", "WatcherInterval", "ExcludeProcesses"
-            , "ExcludeClasses", "GameProcesses", "AnimateWindows", "CursorLock", "CursorLockOn", "CursorLockOff"]
+            , "ExcludeClasses", "GameProcesses", "AnimateWindows", "CursorLock", "CursorLockAuto", "CursorLockOn", "CursorLockOff"]
         old := Map()
         for name in names
             old[name] := this.%name%
@@ -292,7 +293,7 @@ class Config {
         for section in StrSplit(IniRead(this.IniPath), "`n", "`r") {
             if SubStr(section, 1, 8) != "Profile."
                 continue
-            name := SubStr(section, 9)
+            name := IniText(SubStr(section, 9))
             zones := Map("A", this._ReadZone(section, "A"))
             for key in ["B", "C", "D", "E", "F"] {          ; A, B, C… seguidas (hasta 6); sin B = perfil de pantalla normal, sin zonas
                 if IniRead(this.IniPath, section, key, "") = ""
@@ -326,6 +327,7 @@ class Config {
         this.ExcludeProcesses := this._ReadList("Exclusions", "Processes")
         this.ExcludeClasses := this._ReadList("Exclusions", "Classes")
         this.CursorLock := IniRead(this.IniPath, "CursorLock", "Enabled", 1) = 1
+        this.CursorLockAuto := IniRead(this.IniPath, "CursorLock", "Auto", 1) = 1
         this.CursorLockOn := this._ReadList("CursorLock", "On")
         this.CursorLockOff := this._ReadList("CursorLock", "Off")
         raw := IniRead(this.IniPath, "Exclusions", "Games", "RainbowSix.exe")     ; sin la clave: solo Siege

@@ -9,13 +9,14 @@ const GRID = 10;           // las líneas saltan de 10 en 10 px
 const MIN_W = 300;         // px: ninguna zona puede quedar más estrecha...
 const MIN_H = 200;         // ...ni más baja que esto
 
-const ed = { reload: false, profile: null, tree: null, selected: 'A', savedKey: '', structure: '', sourceKey: '', built: false, handles: [] };
+const ed = { reload: false, profile: null, tree: null, selected: 'A', savedKey: '', structure: '', sourceKey: '', built: false, handles: [], drafts: new Map() };
 
 const edEl = {
   monitor: $('ed-monitor'), select: $('ed-profile'), info: $('ed-info'), msg: $('ed-msg'),
-  splitV: $('ed-split-v'), splitH: $('ed-split-h'), remove: $('ed-remove'),
+  splitV: $('ed-split-v'), splitH: $('ed-split-h'), remove: $('ed-remove'), flip: $('ed-flip'),
   save: $('ed-save'), reset: $('ed-reset'), width: $('ed-w'), height: $('ed-h'),
   name: $('ed-name'), create: $('ed-create'), copy: $('ed-copy'), del: $('ed-delete'),
+  rename: $('ed-rename'), renameForm: $('ed-rename-form'), renameName: $('ed-rename-name'),
 };
 
 // ---------- árbol <-> rectángulos ----------
@@ -84,6 +85,7 @@ function edBuild() {
     z.dataset.id = l.id;
     z.innerHTML = `<span class="letter">${l.id}</span><span class="dim"></span>`;
     z.addEventListener('click', () => { ed.selected = l.id; edPaint(); });
+    edDraggable(z, l.id);
     edEl.monitor.appendChild(z);
   }
   for (const cut of edRects().cuts) {
@@ -138,10 +140,11 @@ function edPaint() {
   const sel = zones[ed.selected];
   const count = Object.keys(zones).length;
   const editable = !!ed.tree;
-  edEl.info.textContent = sel ? t('Zona {zone} · {w} × {h}', { zone: ed.selected, w: sel.w, h: sel.h }) : '';
+  edEl.info.textContent = sel ? t('Zona {zone}', { zone: ed.selected }) : '';       // el tamaño ya está en los campos de al lado
   edEl.splitV.disabled = !sel || count >= ZONE_IDS.length || sel.w < MIN_W * 2;
   edEl.splitH.disabled = !sel || count >= ZONE_IDS.length || sel.h < MIN_H * 2;
   edEl.remove.disabled = !sel || count < 2;
+  edEl.flip.disabled = count < 2;
   for (const [input, dir, value] of [[edEl.width, 'v', sel && sel.w], [edEl.height, 'h', sel && sel.h]]) {
     input.disabled = !editable || !edCutOf(dir);
     if (document.activeElement !== input) input.value = value ?? '';
@@ -221,10 +224,115 @@ function edRemove() {
   edPaint();
 }
 
+// ---------- recolocar zonas ----------
+// Cambia el reparto por otro con las mismas zonas movidas de sitio (`moved`: letra de antes → rectángulo nuevo). Las letras
+// se quedan donde estaban en la pantalla (contando por filas si ya iban así, y si no por columnas); cambian los tamaños.
+function edRearrange(moved, selected) {
+  const now = edRects().zones;
+  const sorted = (zones, k1, k2) => Object.keys(zones).sort((p, q) => zones[p][k1] - zones[q][k1] || zones[p][k2] - zones[q][k2]);
+  const byRows = sorted(now, 'y', 'x').join('') === Object.keys(now).sort().join('');
+  const inOrder = (zones) => (byRows ? sorted(zones, 'y', 'x') : sorted(zones, 'x', 'y'));
+  const letters = inOrder(now);
+  const next = {}, renamed = {};
+  inOrder(moved).forEach((id, i) => { next[letters[i]] = moved[id]; renamed[id] = letters[i]; });
+  const tree = edTreeFromZones(next, edFull());
+  if (!tree) return false;
+  const before = edKey();
+  ed.tree = tree;
+  ed.selected = renamed[selected];
+  edBuild();
+  edPaint();
+  edNote(edKey() === before ? t('Queda igual: esas zonas miden lo mismo.') : '');
+  return true;
+}
+
+// Da la vuelta a todo el reparto: de izquierda a derecha o, si solo hay cortes horizontales, de arriba abajo.
+function edFlip() {
+  const { zones, cuts } = edRects(), full = edFull();
+  if (!cuts.length) return;
+  const [key, size] = cuts.some((c) => c.node.dir === 'v') ? ['x', 'w'] : ['y', 'h'];
+  const moved = {};
+  for (const [id, z] of Object.entries(zones)) moved[id] = { ...z, [key]: full[size] - z[key] - z[size] };
+  edRearrange(moved, ed.selected);
+}
+
+// Intercambia dos zonas. Si están en la misma franja, se cambian el sitio y las de en medio se corren lo justo.
+function edSwapInRow(from, to) {
+  const { zones } = edRects();
+  for (const [key, size, cross, span] of [['x', 'w', 'y', 'h'], ['y', 'h', 'x', 'w']]) {
+    const [p, q] = zones[from][key] < zones[to][key] ? [from, to] : [to, from];
+    const a = zones[p], b = zones[q];
+    if (!same(a[cross], b[cross]) || !same(a[span], b[span]) || a[key] === b[key]) continue;
+    const moved = { ...zones, [q]: { ...b, [key]: a[key] }, [p]: { ...a, [key]: b[key] + b[size] - a[size] } };
+    let fits = true;
+    for (const [id, z] of Object.entries(zones)) {
+      if (id === p || id === q || z[key] + z[size] <= a[key] + a[size] || z[key] >= b[key]) continue;            // no está en medio
+      if (z[cross] + z[span] <= a[cross] || z[cross] >= a[cross] + a[span]) continue;                            // es de otra franja
+      fits &&= z[cross] >= a[cross] - 2 && z[cross] + z[span] <= a[cross] + a[span] + 2 && z[key] >= a[key] + a[size] - 2 && z[key] + z[size] <= b[key] + 2;
+      moved[id] = { ...z, [key]: z[key] + b[size] - a[size] };
+    }
+    if (fits) return edRearrange(moved, from);
+  }
+  return false;
+}
+
+// Si no, se cambian de lado las dos partes del corte que las separa (por ejemplo, una columna entera y otra partida en dos).
+function edSwap(from, to) {
+  if (from === to || edSwapInRow(from, to)) return;
+  const has = (node, id) => edLeaves(node).some((l) => l.id === id);
+  const turn = (node) => {
+    const side = has(node.a, from) && has(node.a, to) ? 'a' : has(node.b, from) && has(node.b, to) ? 'b' : '';
+    return side ? { ...node, [side]: turn(node[side]) } : { ...node, f: 1 - node.f, a: node.b, b: node.a };
+  };
+  edRearrange(edLayout(turn(ed.tree), edFull()).zones, from);
+}
+
+// Arrastrar una zona y soltarla sobre otra las intercambia. Un clic sin mover solo la elige.
+function edDraggable(el, id) {
+  let start = null, target = null;
+  const end = () => {
+    start = target = null;
+    el.classList.remove('dragging');
+    el.style.transform = '';
+    for (const z of edEl.monitor.querySelectorAll('.drop')) z.classList.remove('drop');
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !ed.tree || edLeaves().length < 2) return;
+    start = { x: e.clientX, y: e.clientY };
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!el.classList.contains('dragging') && Math.hypot(dx, dy) < 8) return;
+    el.classList.add('dragging');
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    const r = edEl.monitor.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * config.monitor.w, y = ((e.clientY - r.top) / r.height) * config.monitor.h;
+    const hit = Object.entries(edRects().zones).find(([, z]) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h);
+    target = hit && hit[0] !== id ? hit[0] : null;
+    for (const z of edEl.monitor.querySelectorAll('.zone')) z.classList.toggle('drop', z.dataset.id === target);
+  });
+  el.addEventListener('pointerup', () => { const to = target; end(); if (to) edSwap(id, to); });
+  el.addEventListener('pointercancel', end);
+}
+
+// Al pasar a otro perfil, los cambios sin guardar del que se deja se apartan y siguen ahí al volver a él.
+function edStash() {
+  if (!ed.tree || edKey() === ed.savedKey) return false;
+  ed.drafts.set(ed.profile, { tree: ed.tree, savedKey: ed.savedKey, sourceKey: ed.sourceKey });
+  return true;
+}
+
 // ---------- sincronía con zones.ini (se llama desde renderer.js en cada refresco) ----------
 function edSync() {
   if (!ed.built) { ed.built = true; }
   const ids = config.profiles.map((p) => p.id);
+  if (ed.renaming) {                                  // se está cambiando el nombre: se espera a que llegue la lista nueva
+    if (!ids.includes(ed.renaming)) return;           // así no se pierden los cambios de zonas sin guardar
+    ed.profile = ed.renaming;
+    ed.renaming = null;
+  }
   if (ids.join('\n') !== [...edEl.select.options].map((o) => o.value).join('\n')) {
     const keep = ed.profile;
     edEl.select.innerHTML = '';
@@ -240,14 +348,18 @@ function edSync() {
 
   // Sin cambios pendientes se sigue lo que diga el .ini (si lo cambió otra cosa, por ejemplo otro monitor).
   const p = config.profiles.find((x) => x.id === ed.profile);
-  const sourceKey = JSON.stringify([ed.profile, p.zones, config.monitor.w, config.monitor.h]);
+  const sourceKey = JSON.stringify([p.zones, config.monitor.w, config.monitor.h]);
   const dirty = ed.tree && edKey() !== ed.savedKey;
+  if (dirty && !ed.sourceKey) ed.sourceKey = sourceKey;      // ha cambiado la lista de perfiles, no este
   if (ed.reload || (sourceKey !== ed.sourceKey && !dirty)) {
     ed.reload = false;
     ed.sourceKey = sourceKey;
     ed.tree = edTreeFromZones(p.zones, edFull());
     if (ed.tree) {
       ed.savedKey = edKey();
+      const draft = ed.drafts.get(ed.profile);
+      if (draft && draft.sourceKey === sourceKey) ed.tree = draft.tree;      // si las zonas guardadas han cambiado, ya no vale
+      ed.drafts.delete(ed.profile);
       if (!edLeaves().some((l) => l.id === ed.selected)) ed.selected = 'A';
     }
     edBuild();
@@ -256,10 +368,14 @@ function edSync() {
   const editable = !!ed.tree;
   edEl.monitor.classList.toggle('readonly', !editable);
   if (!editable) edEl.info.textContent = t('Este reparto no se puede editar aquí (se hizo a mano en zones.ini).');
-  for (const b of [edEl.splitV, edEl.splitH, edEl.remove, edEl.save, edEl.reset]) if (!editable) b.disabled = true;
+  for (const b of [edEl.splitV, edEl.splitH, edEl.remove, edEl.flip, edEl.save, edEl.reset]) if (!editable) b.disabled = true;
 }
 
 edEl.select.addEventListener('change', () => {
+  ed.renaming = null;
+  const left = ed.profile;
+  const pending = edStash() && left !== edEl.select.value;
+  edNote(pending ? t('«{name}» tiene cambios sin guardar. Vuelve a él para guardarlos.', { name: left }) : '');
   ed.profile = edEl.select.value;
   ed.reload = true;
   ed.selected = 'A';
@@ -270,6 +386,7 @@ edEl.height.addEventListener('change', () => edSetSize('h', edEl.height.value));
 edEl.splitV.addEventListener('click', () => edSplit('v'));
 edEl.splitH.addEventListener('click', () => edSplit('h'));
 edEl.remove.addEventListener('click', edRemove);
+edEl.flip.addEventListener('click', edFlip);
 edEl.reset.addEventListener('click', () => { ed.reload = true; edSync(); });
 edEl.save.addEventListener('click', async () => {
   edEl.save.disabled = true;
@@ -285,22 +402,78 @@ edEl.save.addEventListener('click', async () => {
 });
 
 // Perfiles nuevos: en blanco (pantalla completa) o una copia del que se está viendo.
-async function edCreate(from) {
-  const name = edEl.name.value.trim();
+async function edCreate(from, input = edEl.name, note = edNote) {
+  const name = input.value.trim();
   try {
     await window.zones.createProfile({ id: name, from });
-    edEl.name.value = '';
-    ed.profile = name;
-    ed.reload = true;
-    edNote(t('Perfil «{name}» creado. Divide la pantalla y guarda.', { name }));
   } catch (err) {
-    edNote(String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    note(String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    return false;
   }
-  setTimeout(refresh, 400);
+  input.value = '';
+  edStash();
+  ed.profile = name;
+  ed.reload = true;
+  ed.selected = 'A';
+  edNote(t('Perfil «{name}» creado. Divide la pantalla y guarda.', { name }));
+  await refresh();
+  return true;
 }
 edEl.create.addEventListener('click', () => edCreate(''));
 edEl.copy.addEventListener('click', () => edCreate(ed.profile));
 edEl.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') edCreate(''); });
+
+// Tarjeta «Nuevo perfil» de Zonas: pide el nombre ahí mismo y, al crearlo, abre el editor.
+function newProfileShow(on) {
+  $('new-open').hidden = on;
+  $('new-form').hidden = !on;
+  $('new-msg').textContent = '';
+  (on ? $('new-name') : $('new-open')).focus();
+  $('new-card').scrollIntoView({ block: 'nearest' });
+}
+$('new-open').addEventListener('click', () => newProfileShow(true));
+$('new-cancel').addEventListener('click', () => newProfileShow(false));
+$('new-form').addEventListener('keydown', (e) => { if (e.key === 'Escape') newProfileShow(false); });
+$('new-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!await edCreate('', $('new-name'), (text) => { $('new-msg').textContent = text; $('new-card').scrollIntoView({ block: 'nearest' }); })) return;
+  newProfileShow(false);
+  showView('editor');
+});
+
+// Cambiar el nombre: el selector se convierte en un campo de texto (Intro guarda, Esc cancela).
+function edRenameShow(on) {
+  edEl.select.hidden = on;
+  edEl.rename.hidden = on;
+  edEl.renameForm.hidden = !on;
+}
+function edRenameCancel() {
+  edRenameShow(false);
+  edEl.rename.focus();
+}
+edEl.rename.addEventListener('click', () => {
+  edEl.renameName.value = ed.profile;
+  edRenameShow(true);
+  edEl.renameName.focus();
+  edEl.renameName.select();
+});
+$('ed-rename-cancel').addEventListener('click', edRenameCancel);
+edEl.renameForm.addEventListener('keydown', (e) => { if (e.key === 'Escape') edRenameCancel(); });
+edEl.renameForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const from = ed.profile, name = edEl.renameName.value.trim();
+  if (name === from) return edRenameCancel();
+  ed.renaming = name;
+  try {
+    await window.zones.renameProfile({ id: from, name });
+    edRenameCancel();
+    edNote(t('Ahora se llama «{name}».', { name }));
+    refreshSoon();
+  } catch (err) {                                     // el campo sigue abierto para corregirlo
+    ed.renaming = null;
+    edNote(String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+  }
+});
 
 // Borrar pide una segunda pulsación (sin ventanas emergentes).
 let edDeleteArmed = 0;
@@ -315,6 +488,7 @@ edEl.del.addEventListener('click', async () => {
   edEl.del.textContent = t('Eliminar perfil');
   try {
     await window.zones.deleteProfile({ id: ed.profile });
+    ed.drafts.delete(ed.profile);
     ed.profile = null;
     ed.reload = true;
     edNote(t('Perfil eliminado.'));
@@ -333,7 +507,7 @@ async function exSave(kind, list) {
 }
 
 function exPaint() {
-  for (const kind of ['processes', 'classes']) {
+  for (const kind of ['processes', 'classes', 'games']) {
     const box = $(`ex-${kind}`);
     const key = JSON.stringify(config.exclusions[kind]);
     if (box.dataset.key === key) continue;           // nada cambió
@@ -342,7 +516,7 @@ function exPaint() {
     if (!config.exclusions[kind].length) {
       const e = document.createElement('span');
       e.className = 'empty';
-      e.textContent = t('Ninguna');
+      e.textContent = kind === 'games' ? t('Aún no hay juegos en la lista.') : t('Ninguna');
       box.appendChild(e);
     }
     for (const item of config.exclusions[kind]) {
@@ -358,7 +532,13 @@ function exPaint() {
       box.appendChild(chip);
     }
   }
-  $('ex-add-target').disabled = !state.engineUp || !state.target;
+  $('ex-add-target').disabled = $('ex-add-game').disabled = !state.engineUp || !state.target;
+}
+
+// El motor compara los nombres sin distinguir mayúsculas: no se repiten.
+function exAdd(kind, name) {
+  const list = config.exclusions[kind];
+  if (name && !list.some((x) => x.toLowerCase() === name.toLowerCase())) exSave(kind, [...list, name]);
 }
 
 for (const form of document.querySelectorAll('.ex-form')) {
@@ -368,13 +548,11 @@ for (const form of document.querySelectorAll('.ex-form')) {
     const v = input.value.trim();
     const kind = form.dataset.kind;
     if (!/^[\w.\- ]{1,80}$/.test(v)) { input.setCustomValidity(t('Solo letras, números, punto, guion y espacio')); input.reportValidity(); input.setCustomValidity(''); return; }
-    if (!config.exclusions[kind].includes(v)) exSave(kind, [...config.exclusions[kind], v]);
+    exAdd(kind, v);
     input.value = '';
   });
 }
-$('ex-add-target').addEventListener('click', () => {
-  const proc = state.target?.proc;
-  if (proc && !config.exclusions.processes.includes(proc)) exSave('processes', [...config.exclusions.processes, proc]);
-});
+$('ex-add-target').addEventListener('click', () => exAdd('processes', state.target?.proc));
+$('ex-add-game').addEventListener('click', () => exAdd('games', state.target?.proc));
 
 window.onPanelPaint = () => { edSync(); exPaint(); };

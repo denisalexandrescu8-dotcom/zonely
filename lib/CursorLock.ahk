@@ -1,11 +1,12 @@
 #Requires AutoHotkey v2.0
 ; ============================================================
 ;  CursorLock.ahk - El ratón no sale de la ventana del juego
-;  Con un perfil con zonas y un juego en primer plano (modo juego, lista Games o activado con Win+Alt+L), encierra el
+;  Con un perfil con zonas y un juego en primer plano (modo juego, lista Games, detectado o activado con Win+Alt+L), encierra el
 ;  cursor en su ventana con ClipCursor. Al cambiar de ventana (Alt+Tab, tecla Windows...) se suelta.
 ;  Solo limita el cursor en Windows: no toca la ventana ni el proceso del juego.
 ;
 ;  zones.ini:  [CursorLock] Enabled=1    interruptor general (Ajustes del panel)
+;                           Auto=1        detectar los juegos que no están en la lista
 ;                           On=a.exe     programas activados con el atajo
 ;                           Off=b.exe    juegos desactivados con el atajo
 ; ============================================================
@@ -70,7 +71,50 @@ CursorLockWants(hwnd) {
     exe := WinGetProcessName(hwnd)
     if HasValue(Config.CursorLockOff, exe)
         return false
-    return HasValue(Config.CursorLockOn, exe) || GameSaved.Has(hwnd) || IsGameWindow(hwnd)
+    return HasValue(Config.CursorLockOn, exe) || CursorLockIsGame(hwnd)
+}
+
+; ¿Es un juego? En modo juego, de la lista Games o detectado (si la detección está encendida).
+CursorLockIsGame(hwnd) => GameSaved.Has(hwnd) || IsGameWindow(hwnd) || (Config.CursorLockAuto && DetectedGame(hwnd))
+
+; Detección: la lista de juegos que lleva el propio Windows (la de la Game Bar) o, si aún no está en ella, una ventana sin
+; barra de título de un programa instalado en la carpeta de juegos de una tienda. Solo se mira dónde está el programa.
+DetectedGame(hwnd) {
+    static last := { hwnd: 0, pid: 0, kind: "", at: 0 }
+    pid := WinGetPID(hwnd)
+    if hwnd != last.hwnd || pid != last.pid || (last.kind != "windows" && A_TickCount - last.at > 15000) {
+        same := hwnd = last.hwnd && pid = last.pid, before := last.kind         ; Windows puede apuntarlo con el juego ya abierto
+        last := { hwnd: hwnd, pid: pid, kind: GameKind(hwnd), at: A_TickCount }
+        if last.kind = "windows" && !(same && before = last.kind)
+            Log("Juego detectado: " WinGetProcessName(hwnd))
+    }
+    if last.kind = "windows"
+        return true
+    if last.kind != "tienda" || (WinGetStyle(hwnd) & 0xC00000) = 0xC00000
+        return false
+    WinGetPos(, , &w, &h, hwnd)
+    return w >= 800 && h >= 600                    ; no las ventanitas de carga
+}
+
+; "windows" (está en su lista de juegos), "tienda" (carpeta de juegos de una tienda) o "".
+GameKind(hwnd) {
+    path := ""
+    try path := WinGetProcessPath(hwnd)
+    name := path = "" ? WinGetProcessName(hwnd) : ""   ; algunos anti-cheat no dejan ver la ruta: basta el nombre
+    try Loop Reg, "HKCU\System\GameConfigStore\Children", "K" {
+        known := RegRead(A_LoopRegKey "\" A_LoopRegName, "MatchedExeFullPath", "")
+        if known = ""
+            continue
+        if path != "" ? known = path : SubStr(known, InStr(known, "\", , -1) + 1) = name
+            return "windows"
+    }
+    return IsStoreGamePath(path) ? "tienda" : ""
+}
+
+IsStoreGamePath(path) {
+    if path ~= "i)\\(wallpaper_engine|Launcher|Riot Client|DirectXRedist|_CommonRedist)\\"
+        return false
+    return path ~= "i)\\(steamapps\\common|Epic Games|Riot Games|XboxGames|GOG Games|GOG Galaxy\\Games|Ubisoft Game Launcher\\games|EA Games|Origin Games)\\" ? true : false
 }
 
 ; Win+Alt+L: activa o desactiva el bloqueo en el programa de la ventana activa, y lo recuerda.
@@ -86,9 +130,9 @@ ToggleCursorLock() {
             Config.CursorLock := true
             SaveOption("CursorLock", "Enabled", 1)
         }
-        if !IsGameWindow(hwnd)
+        if !CursorLockIsGame(hwnd) || GameSaved.Has(hwnd)          ; el modo juego se acaba; la elección se recuerda
             Config.CursorLockOn.Push(exe)
-    } else if GameSaved.Has(hwnd) || IsGameWindow(hwnd)
+    } else if CursorLockIsGame(hwnd)
         Config.CursorLockOff.Push(exe)
     SaveOption("CursorLock", "On", ListJoin(Config.CursorLockOn))
     SaveOption("CursorLock", "Off", ListJoin(Config.CursorLockOff))

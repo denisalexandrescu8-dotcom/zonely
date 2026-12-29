@@ -37,6 +37,7 @@ try {
     TestQueue()
     TestTaskbar()
     TestCursorLock()
+    TestPickerClose()
 } catch Error as e {
     TestFails++
     Say("ERROR: " e.Message " (" e.File ":" e.Line ")")
@@ -69,6 +70,9 @@ TestIni() {
     Same(IniSetText("[A]`nx=1`n`n[B]`ny=2`n", "A", "z", 3), "[A]`nx=1`nz=3`n`n[B]`ny=2`n", "añade una clave")
     file := TestDir "\acentos.ini"
     FileAppend("; Mayús`n[Profile.Edición]`nA=1`n", file, "UTF-8-RAW")
+    for name in ["Edición", "Área Íntima", "dual"]
+        FileAppend("`n[Profile." name "]`nA=1`n", TestDir "\nombres.ini", "UTF-8-RAW")
+    Same(StrReplace(IniText(IniRead(TestDir "\nombres.ini")), "`n", "|"), "Profile.Edición|Profile.Área Íntima|Profile.dual", "nombres de perfil con acentos")
     IniSet(file, "Snap", "Key", "Alt")
     Same(FileRead(file, "UTF-8"), "; Mayús`n[Profile.Edición]`nA=1`n`n`n[Snap]`nKey=Alt", "conserva los acentos")
 }
@@ -113,8 +117,40 @@ TestCursorLock() {
     Same(CursorLockRect(g.Hwnd), 0, "desactivado con el atajo")
     Config.CursorLockOff := [], Config.GameProcesses := [], Config.CursorLockOn := [exe]
     Same(CursorLockRect(g.Hwnd) != 0, 1, "activado con el atajo")
+    Same(IsStoreGamePath("D:\SteamLibrary\steamapps\common\ELDEN RING\Game\eldenring.exe"), 1, "carpeta de juegos de Steam")
+    Same(IsStoreGamePath("C:\Program Files (x86)\Steam\steam.exe"), 0, "el propio Steam no es un juego")
+    Same(IsStoreGamePath("C:\Program Files\Epic Games\Launcher\EpicGamesLauncher.exe"), 0, "el lanzador de Epic no es un juego")
+    Same(IsStoreGamePath("D:\steamapps\common\wallpaper_engine\wallpaper64.exe"), 0, "Wallpaper Engine no es un juego")
+    Same(IsStoreGamePath("C:\Program Files\Google\Chrome\Application\chrome.exe"), 0, "un navegador no es un juego")
+    Same(GameKind(g.Hwnd), "", "este programa no está en la lista de juegos de Windows")
+    Same(Config.CursorLockAuto, 1, "la detección viene encendida")
+    IniSet(Config.IniPath, "CursorLock", "Auto", 0)
+    Config.Load()
+    Same(Config.CursorLockAuto, 0, "la detección se puede apagar")
+    IniSet(Config.IniPath, "CursorLock", "Auto", 1)
     g.Destroy()
     Config.Load()
+}
+
+; El clic va al control que Windows encuentra bajo la X, como con el ratón (sin moverlo).
+TestPickerClose() {
+    global PkAssets := A_ScriptDir "\..\assets"
+    Config.Load()
+    ShowProfilePicker()
+    try {
+        x := 0
+        for c in PickerGui
+            if c.Type = "Text" && c.Text = "✕"
+                x := c
+        WinGetPos(&l, &t, &w, &h, x.Hwnd)
+        under := DllCall("WindowFromPoint", "int64", ((t + h // 2) << 32) | ((l + w // 2) & 0xFFFFFFFF), "ptr")
+        Same(under, x.Hwnd, "nada tapa la X del selector de perfiles")
+        PostMessage(0x201, 1, 0, , under)
+        PostMessage(0x202, 0, 0, , under)
+        Sleep(300)
+        Same(IsObject(PickerGui), 0, "la X cierra el selector")
+    } finally
+        ClosePicker()
 }
 
 TestTaskbar() {

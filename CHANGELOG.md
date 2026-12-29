@@ -1,5 +1,23 @@
 # Historial de versiones
 
+## Sin publicar
+- **Cambiar el nombre de los perfiles:** en Zonas → Editar, con el botón *Cambiar nombre*. El perfil en uso sigue activo y conserva sus zonas y su zona de juego.
+- **Windows: los perfiles con acentos o ñ en el nombre funcionan.** Antes aparecían con el nombre roto y no se podían activar.
+- **Aviso cuando Zonely está parado**, en todas las vistas y con un botón para encenderlo. El panel enseña el último perfil usado y los ajustes guardados, no otros.
+- **Editor de perfiles:** al pasar a otro perfil ya no se pierden los cambios sin guardar. *Deshacer* y *Guardar y aplicar* van siempre juntos.
+- **Capa oscura:** se puede elegir cualquiera de las seis zonas, y varias a la vez.
+- **Tema claro:** se leen las letras de las zonas y los botones de la ventana siguen el tema.
+- **Ventana estrecha:** el menú se reduce a los iconos y deja sitio al contenido.
+- **Sección Juegos:** la lista de juegos, el modo juego y el bloqueo del ratón están juntos. La lista ya se edita desde el panel; antes había que hacerlo a mano en `zones.ini`.
+- **Ajustes ordenado por uso:** primero colocar ventanas y maximizar, con sus excepciones; al final, actualizaciones e idioma. El vigilante se llama ahora *Mantener en su zona al maximizar*.
+- **Atajos por grupos:** mover ventanas, juegos y Zonely.
+- **Zonas rediseñada:** el monitor ocupa todo el ancho y los perfiles van en fila debajo. La capa oscura, el encaje y mantener al maximizar se cambian ahí mismo, y las zonas atenuadas se ven oscuras en el dibujo.
+- **Perfil nuevo desde Zonas:** la tarjeta *Nuevo perfil* pide el nombre y abre el editor.
+- **Estado de Zonely siempre a la vista**, abajo a la izquierda, junto a la versión.
+- **Recolocar las zonas en el editor:** *Invertir* da la vuelta al reparto y, si arrastras una zona sobre otra, se intercambian.
+- **Windows: el bloqueo del ratón detecta los juegos solo.** Reconoce los de la lista de juegos de Windows y los instalados en las carpetas de Steam, Epic y otras tiendas. Se apaga en Juegos → *Detectar los juegos automáticamente* (`[CursorLock] Auto`), y Win+Alt+L sigue mandando en cada programa.
+- **Arreglado:** la X del selector de perfiles (Win+Alt+P) no cerraba la ventana.
+
 ## 0.64.0
 - **Windows: el ratón no sale del juego.** Con un perfil con zonas y un juego en primer plano (modo juego o lista `Games`), el cursor se queda en su ventana y no hace aparecer la barra de tareas. Se suelta al cambiar de ventana. Win+Alt+L lo activa o desactiva en cada programa, y lo recuerda; se apaga del todo en Ajustes → *Bloquear el ratón en el juego* (`[CursorLock] Enabled`).
 

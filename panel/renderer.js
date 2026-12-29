@@ -16,7 +16,7 @@ function buildMonitor() {
     const z = document.createElement('div');
     z.className = `zone ${id}`;
     z.id = `zone-${id}`;
-    z.innerHTML = `<div class="zone-window" aria-hidden="true"><div class="window-bar"><span class="window-dots"><i></i><i></i><i></i></span><span class="window-caption"></span><span class="window-action"></span></div><div class="window-body"><div class="window-rail"><i></i><i></i><i></i><i></i></div><div class="window-content"><span class="window-heading"></span><span class="window-line long"></span><span class="window-line"></span><span class="window-line short"></span><div class="window-cards"><i></i><i></i><i></i></div></div></div></div><span class="zone-label"><span class="letter">${id}</span><span class="dim"></span></span>`;
+    z.innerHTML = `<span class="letter">${id}</span><span class="dim"></span>`;
     mon.appendChild(z);
   }
   monitorBuilt = true;
@@ -26,9 +26,12 @@ function buildMonitor() {
 function paintMonitor(profile) {
   const { w, h } = config.monitor;
   $('monitor').style.aspectRatio = `${w} / ${h}`;
+  $('monitor').style.setProperty('--ratio', w / h);       // limita la altura en los monitores que no son panorámicos
+  const dimmed = (state.dim || '').split('+');
   for (const id of ZONE_IDS) {
     const z = profile.zones[id];
     const el = $(`zone-${id}`);
+    el.classList.toggle('dimmed', dimmed.includes(id));
     el.style.display = z ? '' : 'none';              // el perfil «normal» no tiene zona B
     if (!z) continue;
     el.style.left = pct(z.x, w);
@@ -39,15 +42,19 @@ function paintMonitor(profile) {
   }
 }
 
-// Tarjetas de perfil con su miniatura.
-function paintCards() {
+// Tarjetas de perfil con su miniatura. La de «Nuevo perfil» está en la plantilla y se queda siempre al final.
+function paintCards(activeId) {
   const { w, h } = config.monitor;
   const box = $('cards');
-  box.innerHTML = '';
+  for (const old of box.querySelectorAll('.card[data-id]')) old.remove();
   for (const p of config.profiles) {
     const card = document.createElement('button');
-    card.className = 'card' + (p.id === state.profile ? ' active' : '');
+    card.className = 'card' + (p.id === activeId ? ' active' : '');
+    card.disabled = !state.engineUp;                 // el perfil lo cambia el motor
     card.dataset.id = p.id;
+    const ids = ZONE_IDS.filter((id) => p.zones[id]);
+    card.title = ids.map((id) => `${id} ${p.zones[id].w}×${p.zones[id].h}`).join(' · ');
+    if (p.id === activeId) card.setAttribute('aria-current', 'true');
     // Se construye con DOM (no con style="" en HTML) por la política CSP de la página.
     const mini = document.createElement('div');
     mini.className = 'mini';
@@ -61,7 +68,7 @@ function paintCards() {
       el.style.width = pct(z.w, w);
       el.style.top = pct(z.y, h);
       el.style.height = pct(z.h, h);
-      el.innerHTML = `<div class="zone-window" aria-hidden="true"><div class="window-bar"><span class="window-dots"><i></i><i></i><i></i></span><span class="window-caption"></span></div><div class="window-body"><div class="window-rail"><i></i><i></i><i></i></div><div class="window-content"><span class="window-heading"></span><span class="window-line long"></span><span class="window-line"></span><div class="window-cards"><i></i><i></i></div></div></div></div><span class="zone-label"><span class="letter">${id}</span></span>`;
+      el.innerHTML = `<span class="letter">${id}</span>`;
       mini.appendChild(el);
     }
     const info = document.createElement('div');
@@ -70,42 +77,42 @@ function paintCards() {
     name.textContent = p.id;                       // textContent: nada del .ini se interpreta como HTML
     const sizes = document.createElement('div');
     sizes.className = 'sizes';
-    sizes.textContent = p.zones.B ? ZONE_IDS.filter((id) => p.zones[id]).map((id) => `${id} ${p.zones[id].w}×${p.zones[id].h}`).join(' · ') : t('Pantalla completa · sin zonas');
+    sizes.textContent = [state.engineUp && p.id === activeId && t('En uso'), p.zones.B ? t('{n} zonas', { n: ids.length }) : t('Pantalla completa')].filter(Boolean).join(' · ');
     info.append(name, sizes);
     card.append(mini, info);
     card.onclick = () => window.zones.send({ type: 'profile', value: p.id }).then(refreshSoon);
-    box.appendChild(card);
+    box.insertBefore(card, $('new-card'));
   }
 }
 
-function paintOptions() {
-  $('quick-help-copy').textContent = state.snap
-      ? t('Mantén {key} mientras arrastras una ventana a una zona. Puedes cambiar la tecla en Ajustes.', {
-        key: ({ Shift: t('Mayús'), Ctrl: 'Ctrl', Alt: t('Alt / Option') })[config.options?.snapkey || 'Shift'],
-      })
-      : t('El encaje está apagado. Actívalo en Ajustes para colocar ventanas al arrastrarlas.');
-  const w = $('watcher');
-  w.disabled = !state.engineUp;
-  w.checked = !!state.watcher;
-  const s = $('snap');
-  s.disabled = !state.engineUp;
-  s.checked = !!state.snap;
+function paintOptions(active) {
+  // La ayuda solo sale cuando arrastrar sirve de algo: motor en marcha, encaje encendido y un perfil con zonas.
+  $('quick-help').hidden = !state.engineUp || !state.snap || !active.zones.B;
+  $('quick-help').textContent = t('Mantén {key} mientras arrastras una ventana a una zona. Puedes cambiar la tecla en Ajustes.', {
+    key: ({ Shift: t('Mayús'), Ctrl: 'Ctrl', Alt: t('Alt / Option') })[config.options?.snapkey || 'Shift'],
+  });
+  for (const [ids, key] of [[['watcher', 'quick-watcher'], 'watcher'], [['snap', 'quick-snap'], 'snap']])      // en Ajustes y en Zonas
+    for (const id of ids) {
+      $(id).disabled = !state.engineUp;
+      $(id).checked = state.engineUp ? !!state[key] : !!config.options?.[key];
+    }
   const sk = $('opt-snapkey');
   if (document.activeElement !== sk && config.options?.snapkey) sk.value = config.options.snapkey;
   const lg = $('opt-language');
   if (document.activeElement !== lg) lg.value = config.options?.language || 'auto';
   // Opciones guardadas en zones.ini (se leen de la configuración, no del estado del motor).
-  for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-taskbar', 'taskbar'], ['opt-cursorlock', 'cursorlock'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']]) {
+  for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-taskbar', 'taskbar'], ['opt-cursorlock', 'cursorlock'], ['opt-cursorauto', 'cursorauto'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']]) {
     const el = $(id);
     el.disabled = !state.engineUp && key !== 'autoupdate';        // las actualizaciones no dependen del motor
     if (document.activeElement !== el) el.checked = !!config.options?.[key];
   }
+  $('opt-cursorauto').disabled ||= !config.options?.cursorlock;          // sin bloqueo no hay nada que detectar
 }
 
 // Destello breve en las zonas del monitor grande cuando cambia el perfil activo.
 let flashedProfile = null;
 function flashZones() {
-  for (const id of ['A', 'B', 'C']) {
+  for (const id of ZONE_IDS) {
     const el = $(`zone-${id}`);
     el.classList.remove('flash');
     void el.offsetWidth;                              // reinicia la animación
@@ -172,6 +179,28 @@ function refreshSoon() {
   soonTimers = [0, 250, 600, 1100, 1800, 2800].map((ms) => setTimeout(refresh, ms));
 }
 
+// Aviso, en todas las vistas, de que el motor está parado, con el botón para encenderlo.
+let engineStarting = 0;                              // hora a la que se pidió encenderlo (0 = no se ha pedido)
+function paintEngineOff() {
+  if (state.engineUp) engineStarting = 0;
+  $('engine-off').hidden = !!state.engineUp;
+  if (engineStarting && Date.now() - engineStarting > 8000) {
+    engineStarting = 0;
+    $('engine-off-msg').textContent = t('No ha arrancado. Prueba otra vez o reinicia el ordenador.');
+  }
+  $('engine-start').disabled = !!engineStarting;
+  $('engine-start').textContent = engineStarting ? t('Encendiendo…') : t('Encender');
+}
+$('engine-start').addEventListener('click', async () => {
+  engineStarting = Date.now();
+  paintEngineOff();
+  try { await window.zones.startEngine(); } catch (err) {
+    engineStarting = 0;
+    $('engine-off-msg').textContent = String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  }
+  refreshSoon();
+});
+
 let lastKey = '';
 async function refresh() {
   const [cfg, st] = await Promise.all([window.zones.getConfig(), window.zones.getState()]);
@@ -179,18 +208,18 @@ async function refresh() {
   state = st;
   if (!monitorBuilt) buildMonitor();
 
-  const activeId = state.profile ?? config.startProfile;
+  const activeId = state.profile ?? config.lastProfile;      // con el motor parado, el último que se usó
   const active = config.profiles.find((p) => p.id === activeId) ?? config.profiles[0];
   paintMonitorPicker();
-  $('active-name').textContent = active.id;
   paintMonitor(active);
   if (flashedProfile !== null && flashedProfile !== active.id) flashZones();     // no en la primera carga
   flashedProfile = active.id;
-  paintOptions();
+  paintOptions(active);
 
   // Solo reconstruimos las tarjetas si algo cambió.
-  const key = JSON.stringify([config, state.profile]);
-  if (key !== lastKey) { lastKey = key; paintCards(); }
+  const key = JSON.stringify([config, state.profile, state.engineUp]);
+  if (key !== lastKey) { lastKey = key; paintCards(active.id); }
+  paintEngineOff();
   window.onPanelPaint?.();
 }
 
@@ -200,8 +229,8 @@ async function saveToggle(key, on) {
   await window.zones.setOption(key, on);
   refresh();
 }
-$('watcher').addEventListener('change', (e) =>
-  saveToggle('watcher', e.target.checked));
+for (const [id, key] of [['watcher', 'watcher'], ['quick-watcher', 'watcher'], ['snap', 'snap'], ['quick-snap', 'snap']])
+  $(id).addEventListener('change', (e) => saveToggle(key, e.target.checked));
 // Idioma: las opciones salen con su nombre en su propio idioma; «Automático» sigue al sistema. Al cambiarlo se recarga el panel.
 (() => {
   const sel = $('opt-language');
@@ -216,13 +245,11 @@ $('opt-snapkey').addEventListener('change', async (e) => {
   await window.zones.setSnapKey(e.target.value);
   refresh();
 });
-$('snap').addEventListener('change', (e) =>
-  saveToggle('snap', e.target.checked));
-for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-taskbar', 'taskbar'], ['opt-cursorlock', 'cursorlock'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']])
+for (const [id, key] of [['opt-halves', 'halves'], ['opt-restore', 'restore'], ['opt-animate', 'animate'], ['opt-taskbar', 'taskbar'], ['opt-cursorlock', 'cursorlock'], ['opt-cursorauto', 'cursorauto'], ['opt-menubar', 'menubar'], ['opt-autoupdate', 'autoupdate']])
   $(id).addEventListener('change', async (e) => {
     await window.zones.setOption(key, e.target.checked);                                      // se guarda en zones.ini
     if (key === 'autoupdate') { /* lo lee el actualizador cuando le toca: el motor no se entera */ }
-    else if (key === 'menubar' || key === 'animate' || key === 'taskbar' || key === 'cursorlock') await window.zones.send({ type: 'reload' });                   // el motor de Mac lo aplica al releer zones.ini
+    else if (key === 'menubar' || key === 'animate' || key === 'taskbar' || key === 'cursorlock' || key === 'cursorauto') await window.zones.send({ type: 'reload' });                   // el motor de Mac lo aplica al releer zones.ini
     else await window.zones.send({ type: key, value: e.target.checked ? 'on' : 'off' });      // y se aplica ya en el motor
     refresh();
   });

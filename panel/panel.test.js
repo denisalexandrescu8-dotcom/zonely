@@ -15,6 +15,8 @@ assert.strictEqual(ini.setIniValue('[A]\nx=1\n\n[B]\ny=2\n', 'A', 'z', '3'), '[A
 assert.strictEqual(ini.parseIni(ini.setIniValue('[A]\nx=1\n', 'C', 'z', '3')).C.z, '3');
 assert.strictEqual(ini.removeIniKey('[A]\nx=1\ny=2\n', 'A', 'x'), '[A]\ny=2\n');
 assert.strictEqual(ini.parseIni(ini.removeIniSection('[A]\nx=1\n[B]\ny=2\n', 'A')).A, undefined);
+const named = '[General]\r\nProfile=dual\r\n; [Profile.dual] nota\r\n[Profile.dual]\r\n; mitades\r\nA=1\r\nGameZone=B\r\n[Profile.dual 2]\r\nA=2\r\n';
+assert.strictEqual(ini.renameIniSection(named, 'Profile.dual', 'Profile.Edición $1'), named.replace('\n[Profile.dual]\r', () => '\n[Profile.Edición $1]\r'));
 console.log('1) zones.ini: ok');
 
 // 2) Dos órdenes seguidas no se pisan y salen en orden
@@ -36,7 +38,13 @@ console.log('3) archivos empaquetados: ok');
 
 // 4) Cada opción de Ajustes tiene su clave en el panel, y cada traducción sus seis idiomas
 const main = read('main.js');
-for (const key of ['halves', 'restore', 'animate', 'menubar', 'autoupdate', 'snap', 'watcher', 'taskbar', 'cursorlock']) assert.ok(new RegExp(`\\b${key}: \\['`).test(main), key);
+for (const key of ['halves', 'restore', 'animate', 'menubar', 'autoupdate', 'snap', 'watcher', 'taskbar', 'cursorlock', 'cursorauto']) assert.ok(new RegExp(`\\b${key}: \\['`).test(main), key);
 const { LOCALES } = require('./locales');
 for (const [lang, table] of Object.entries(LOCALES)) for (const s of ['Respetar la barra de tareas', 'Bloquear el ratón en el juego', 'Animar al colocar']) assert.ok(lang === 'es' || table[s], `${lang}: ${s}`);
+// Los textos y las etiquetas de la plantilla se traducen por su texto en español: si falta uno, sale en español en los demás idiomas
+const body = read('index.html').replace(/<svg[\s\S]*?<\/svg>|<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').replace(/^[\s\S]*<body>/, '');
+const texts = [...body.matchAll(/>([^<>]+)</g), ...body.matchAll(/(?:title|aria-label)="([^"]+)"/g)].map((m) => m[1].trim()).filter((s) => /\p{L}{3}/u.test(s));
+const inSpanishOnly = ['Zonely', 'Your screen. Your way.', 'Recargar'];          // marca, y un botón de desarrollo
+const devView = body.slice(body.indexOf('data-view="registro"'));                 // el registro solo sale en desarrollo
+for (const s of new Set(texts)) assert.ok(inSpanishOnly.includes(s) || devView.includes(s) || s === 'Registro' || LOCALES.en[s], `sin traducir: ${s}`);
 console.log('4) ajustes y traducciones: ok');

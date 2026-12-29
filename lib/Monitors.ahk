@@ -75,6 +75,17 @@ MigrateMonitorId(old, new, dir) {
         IniSet(dir "\zones.ini", "Monitor", "Id", new)
 }
 
+; IniRead lee como ANSI los .ini en UTF-8 sin BOM: «Edición» llega como «EdiciÃ³n». Devuelve el texto correcto
+; (o el mismo, si no era UTF-8). Las secciones se siguen pidiendo a IniRead con el nombre sin convertir.
+IniText(raw) {
+    if !RegExMatch(raw, "[^\x00-\x7F]")
+        return raw
+    buf := Buffer(StrPut(raw, "CP0"))
+    StrPut(raw, buf, "CP0")
+    text := StrGet(buf, "UTF-8")
+    return InStr(text, Chr(0xFFFD)) ? raw : text
+}
+
 ; Cambia una clave de un .ini conservando lo demás tal cual (IniWrite no respeta los acentos de un archivo UTF-8 sin BOM).
 ; La misma regla está en panel/ini.js (setIniValue).
 IniSet(path, section, key, value) {

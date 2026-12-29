@@ -26,19 +26,23 @@
     </div>
 
     <nav class="nav" id="nav">
-      <button class="nav-item on" data-nav="zonas">
+      <button class="nav-item on" data-nav="zonas" title="Zonas">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M13 4v16M13 12h8"/></svg>
         <span>Zonas</span>
       </button>
-      <button class="nav-item" data-nav="atajos">
+      <button class="nav-item" data-nav="juegos" title="Juegos">
+        <svg viewBox="0 0 24 24"><path d="M8 7h8a5 5 0 015 5l-.6 4.2a2.3 2.3 0 01-4 1.2L14.500 15h-5l-1.900 2.400a2.300 2.300 0 01-4-1.200L3 12a5 5 0 015-5z"/><path d="M8 9.500v3M6.500 11h3M15.500 11h.01M17.500 12.500h.01"/></svg>
+        <span>Juegos</span>
+      </button>
+      <button class="nav-item" data-nav="atajos" title="Atajos">
         <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>
         <span>Atajos</span>
       </button>
-      <button class="nav-item" data-nav="ajustes">
+      <button class="nav-item" data-nav="ajustes" title="Ajustes">
         <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
         <span>Ajustes</span>
       </button>
-      <button class="nav-item" data-nav="registro" hidden>
+      <button class="nav-item" data-nav="registro" title="Registro" hidden>
         <svg viewBox="0 0 24 24"><path d="M7 4h8l4 4v12H7z"/><path d="M10 12h6M10 16h6"/></svg>
         <span>Registro</span>
       </button>
@@ -58,7 +62,7 @@
         <svg class="chev" id="monitor-chev" viewBox="0 0 24 24" hidden><path d="M7 14l5-5 5 5"/></svg>
       </button>
     </div>
-    <small class="ver" id="ver" title="Versión del panel y del motor">v…</small>
+    <small class="ver" id="ver" title="Versión del panel y del motor"><i class="dot"></i><span id="ver-text">v…</span></small>
   </aside>
 
   <!-- ===== Contenido ===== -->
@@ -70,42 +74,43 @@
       </div>
     </header>
 
+    <div class="engine-off" id="engine-off" role="status" hidden>
+      <div>
+        <strong>Zonely está parado</strong>
+        <p id="engine-off-msg">Los atajos y las zonas no funcionan hasta que lo enciendas.</p>
+      </div>
+      <button id="engine-start" class="primary">Encender</button>
+    </div>
+
     <div class="body">
       <main>
         <!-- ---- Vista: Zonas ---- -->
         <div class="view on home" data-view="zonas">
-          <div class="home-grid">
-            <section class="stage">
-              <div class="stage-head">
-                <div>
-                  <h3>Distribución actual</h3>
-                  <p class="hint">Así se reparte el espacio de tu monitor.</p>
-                </div>
-                <div class="stage-actions">
-                  <span class="chip" id="active-name">—</span>
-                  <button id="engine-reload" title="Relee zones.ini (solo en desarrollo)" hidden>Recargar</button>
-                </div>
-              </div>
-              <div class="monitor" id="monitor"></div>
-            </section>
+          <section class="stage">
+            <div class="monitor" id="monitor"></div>
+            <div class="quick">
+              <div class="quick-item"><span>Capa oscura</span><div class="seg" id="quick-dim" role="group" aria-label="Capa oscura"></div></div>
+              <label class="quick-item"><span>Encajar arrastrando</span><input type="checkbox" id="quick-snap" class="switch"></label>
+              <label class="quick-item"><span>Mantener en su zona al maximizar</span><input type="checkbox" id="quick-watcher" class="switch"></label>
+              <button id="engine-reload" title="Relee zones.ini (solo en desarrollo)" hidden>Recargar</button>
+            </div>
+            <p class="hint" id="quick-help"></p>
+          </section>
 
-            <section class="profiles">
-              <div class="stage-head">
-                <div>
-                  <h3>Perfiles</h3>
-                  <p class="hint">Elige una distribución.</p>
-                </div>
-                <button id="edit-profile" class="quiet-action" title="Editar los perfiles">Editar</button>
+          <section class="profiles">
+            <div class="stage-head">
+              <h3>Perfiles</h3>
+              <button id="edit-profile" title="Editar los perfiles">Editar</button>
+            </div>
+            <div class="cards" id="cards">
+              <div class="card new" id="new-card">
+                <button id="new-open"><span aria-hidden="true">+</span> Nuevo perfil</button>
+                <form id="new-form" hidden>
+                  <input type="text" id="new-name" maxlength="24" placeholder="Nombre del perfil nuevo" aria-label="Nombre del perfil nuevo">
+                  <div><button type="submit" class="primary">Crear perfil</button><button type="button" id="new-cancel">Cancelar</button></div>
+                  <p class="ed-msg" id="new-msg" role="status"></p>
+                </form>
               </div>
-              <div class="cards" id="cards"></div>
-            </section>
-          </div>
-
-          <section class="quick-help">
-            <div class="help-mark" aria-hidden="true">i</div>
-            <div>
-              <h3>Coloca una ventana en una zona</h3>
-              <p class="hint" id="quick-help-copy"></p>
             </div>
           </section>
         </div>
@@ -114,26 +119,30 @@
         <div class="view" data-view="editor">
           <section class="editor">
             <div class="stage-head">
-              <div>
-                <h3>Editor de perfiles</h3>
-                <p class="hint">Ajusta las zonas del perfil seleccionado.</p>
-              </div>
               <div class="ed-head-actions">
                 <select id="ed-profile" aria-label="Perfil a editar"></select>
-                <button id="editor-back">Volver a zonas</button>
+                <button id="ed-rename">Cambiar nombre</button>
+                <form class="ed-rename" id="ed-rename-form" hidden>
+                  <input type="text" id="ed-rename-name" maxlength="24" aria-label="Nombre del perfil">
+                  <button type="submit" class="primary">Guardar nombre</button>
+                  <button type="button" id="ed-rename-cancel">Cancelar</button>
+                </form>
               </div>
+              <button id="editor-back">Volver a zonas</button>
             </div>
             <div class="monitor ed" id="ed-monitor"></div>
             <div class="ed-row">
               <button id="ed-split-v" title="Divide la zona elegida en dos, una al lado de la otra">Dividir ↔</button>
               <button id="ed-split-h" title="Divide la zona elegida en dos, una encima de la otra">Dividir ↕</button>
               <button id="ed-remove" title="Quita la zona elegida: la contigua ocupa su sitio">Quitar zona</button>
+              <button id="ed-flip" title="Da la vuelta al reparto: lo de la izquierda pasa a la derecha">Invertir</button>
               <span class="muted" id="ed-info"></span>
               <label class="ed-size" title="Tamaño exacto de la zona elegida; la contigua se ajusta">Ancho (px) <input type="number" id="ed-w" min="1" step="1"></label>
               <label class="ed-size" title="Tamaño exacto de la zona elegida; la contigua se ajusta">Alto (px) <input type="number" id="ed-h" min="1" step="1"></label>
-              <span class="spacer"></span>
-              <button id="ed-reset">Deshacer</button>
-              <button id="ed-save" class="primary">Guardar y aplicar</button>
+              <div class="ed-save">
+                <button id="ed-reset">Deshacer</button>
+                <button id="ed-save" class="primary">Guardar y aplicar</button>
+              </div>
             </div>
             <div class="ed-new">
               <input type="text" id="ed-name" maxlength="24" placeholder="Nombre del perfil nuevo" aria-label="Nombre del perfil nuevo">
@@ -143,18 +152,53 @@
               <button id="ed-delete">Eliminar perfil</button>
             </div>
             <p class="ed-msg" id="ed-msg"></p>
-            <p class="hint">Pulsa una zona para elegirla y divídela en vertical o en horizontal (hasta 6 zonas). Arrastra las líneas blancas para ajustar los tamaños. Cada monitor guarda sus propios perfiles.</p>
+            <p class="hint">Pulsa una zona para elegirla y divídela en vertical o en horizontal (hasta 6 zonas). Arrastra las líneas blancas para ajustar los tamaños. Cada monitor guarda sus propios perfiles. <span>Para intercambiar dos zonas, arrastra una sobre la otra.</span></p>
           </section>
+        </div>
+
+        <!-- ---- Vista: Juegos ---- -->
+        <div class="view cols" data-view="juegos">
+          <div class="col">
+          <section class="games">
+            <div class="stage-head">
+              <h3>Tus juegos</h3>
+              <button id="ex-add-game">Añadir la última ventana usada</button>
+            </div>
+            <p class="hint">Zonely no encaja ni cambia de tamaño estos juegos por su cuenta: solo los colocas tú con el modo juego.</p>
+            <div class="chips" id="ex-games"></div>
+            <form class="ex-form" data-kind="games"><input placeholder="RainbowSix.exe" maxlength="80" aria-label="Programa del juego"><button>Añadir</button></form>
+          </section>
+
+          <section class="gamezone">
+            <h3>Modo juego</h3>
+            <p class="hint">Dónde coloca el modo juego (Win+Alt+G) la ventana, según el perfil. «Donde esté» respeta la zona en la que ya está la ventana.</p>
+            <div class="gz-list" id="gz-list"></div>
+          </section>
+
+          <section class="mouselock win-only" hidden>
+            <h3>Ratón</h3>
+            <p class="hint">Vale para los juegos de la lista, los que pongas en modo juego y los que se detecten solos.</p>
+            <label class="set-row">
+              <i class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 8l7 4-3 1-1 3z"/></svg></i>
+              <span><strong>Bloquear el ratón en el juego</strong><small>Con un perfil con zonas, el ratón no sale de la ventana del juego ni hace aparecer la barra de tareas. Se suelta al cambiar de ventana. Win+Alt+L lo activa o desactiva en cada programa.</small></span>
+              <input type="checkbox" id="opt-cursorlock" class="switch">
+            </label>
+            <label class="set-row">
+              <i class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/></svg></i>
+              <span><strong>Detectar los juegos automáticamente</strong><small>Bloquea también el ratón en los juegos que reconoce Windows o que están en las carpetas de Steam, Epic y otras tiendas, sin añadirlos a la lista.</small></span>
+              <input type="checkbox" id="opt-cursorauto" class="switch">
+            </label>
+          </section>
+          </div>
         </div>
 
         <!-- ---- Vista: Atajos ---- -->
         <div class="view" data-view="atajos">
           <section class="hotkeys">
             <div class="stage-head">
-              <h3>Atajos de teclado</h3>
+              <p class="hint">Pulsa «Cambiar», marca los modificadores y pulsa la tecla (Esc cancela). Hace falta al menos un modificador, para no robar teclas normales. Al guardar, el atajo nuevo funciona al momento.</p>
               <button id="hk-reset-all">Restablecer todos</button>
             </div>
-            <p class="hint">Pulsa «Cambiar», marca los modificadores y pulsa la tecla (Esc cancela). Hace falta al menos un modificador, para no robar teclas normales. Al guardar, el atajo nuevo funciona al momento.</p>
             <div class="hk-list" id="hk-list"></div>
           </section>
         </div>
@@ -162,24 +206,9 @@
         <!-- ---- Vista: Ajustes ---- -->
         <div class="view cols" data-view="ajustes">
           <div class="col">
-          <section class="language">
-            <h3>Idioma</h3>
-            <p class="hint">El idioma del panel, de los avisos y de los menús de Zonely.</p>
-            <label class="set-row">
-              <i class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></i>
-              <span><strong>Idioma de la interfaz</strong></span>
-              <select id="opt-language" aria-label="Idioma de la interfaz"></select>
-            </label>
-          </section>
-
           <section class="behaviour">
-            <h3>Comportamiento de ventanas</h3>
+            <h3>Colocar ventanas</h3>
             <p class="hint">Cómo interactúan las ventanas con las zonas.</p>
-            <label class="set-row">
-              <i class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9 9l-3 3 3 3M15 9l3 3-3 3"/></svg></i>
-              <span><strong>Vigilante</strong><small>Si maximizas una ventana, vuelve a su zona (no ocupa todo el monitor).</small></span>
-              <input type="checkbox" id="watcher" class="switch">
-            </label>
             <label class="set-row">
               <i class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 14h6v6h-6z"/><path d="M10 7h4a3 3 0 013 3v4"/></svg></i>
               <span><strong>Encajar arrastrando</strong><small>Mantén la tecla elegida mientras arrastras una ventana para encajarla en una zona.</small></span>
@@ -214,11 +243,35 @@
               <span><strong>Respetar la barra de tareas</strong><small>Las zonas terminan donde empieza la barra de tareas, para que no tape las ventanas. El modo juego sigue usando la altura completa.</small></span>
               <input type="checkbox" id="opt-taskbar" class="switch">
             </label>
-            <label class="set-row win-only" hidden>
-              <i class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 8l7 4-3 1-1 3z"/></svg></i>
-              <span><strong>Bloquear el ratón en el juego</strong><small>Con un perfil con zonas, el ratón no sale de la ventana del juego ni hace aparecer la barra de tareas. Se suelta al cambiar de ventana. Win+Alt+L lo activa o desactiva en cada programa.</small></span>
-              <input type="checkbox" id="opt-cursorlock" class="switch">
+          </section>
+
+          <section class="maximize">
+            <h3>Al maximizar</h3>
+            <label class="set-row">
+              <i class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9 9l-3 3 3 3M15 9l3 3-3 3"/></svg></i>
+              <span><strong>Mantener en su zona al maximizar</strong><small>El vigilante devuelve a su zona las ventanas que maximizas, para que no ocupen todo el monitor.</small></span>
+              <input type="checkbox" id="watcher" class="switch">
             </label>
+            <div class="stage-head sub">
+              <h4>Excepciones</h4>
+              <button id="ex-add-target">Excluir la última ventana usada</button>
+            </div>
+            <p class="hint">Estas apps pueden maximizarse libremente (por ejemplo, un editor de vídeo). Los juegos se añaden en Juegos.</p>
+            <div class="chips" id="ex-processes"></div>
+            <form class="ex-form" data-kind="processes"><input placeholder="obs64.exe" maxlength="80" aria-label="Procesos"><button>Añadir</button></form>
+            <details class="more">
+              <summary>Excluir por clase de ventana (avanzado)</summary>
+              <div class="chips" id="ex-classes"></div>
+              <form class="ex-form" data-kind="classes"><input placeholder="Chrome_WidgetWin_1" maxlength="80" aria-label="Clases de ventana"><button>Añadir</button></form>
+            </details>
+          </section>
+
+          <section class="dim">
+            <h3>Capa oscura</h3>
+            <p class="hint">Atenúa las zonas que elijas con un negro puro (en el OLED, píxeles apagados). Sigue pudiéndose usar con el ratón. Atajo: Win+Alt+O.</p>
+            <div class="seg" id="dim-seg" role="group" aria-label="Capa oscura">
+            </div>
+            <label class="slider-row">Opacidad <input type="range" id="dim-level" min="0" max="100" step="5"> <b id="dim-val">85%</b></label>
           </section>
 
           <section class="menubar mac-only" hidden>
@@ -246,44 +299,14 @@
             </div>
           </section>
 
-          <section class="gamezone">
-            <h3>Modo juego</h3>
-            <p class="hint">Dónde coloca el modo juego (Win+Alt+G) la ventana, según el perfil. «Donde esté» respeta la zona en la que ya está la ventana.</p>
-            <div class="gz-list" id="gz-list"></div>
-          </section>
-          </div>
-
-          <div class="col">
-          <section class="dim">
-            <h3>Capa oscura</h3>
-            <p class="hint">Atenúa una zona con un negro puro (en el OLED, píxeles apagados). Sigue pudiéndose usar con el ratón. Atajo: Win+Alt+O.</p>
-            <div class="seg" id="dim-seg">
-              <button data-dim="off">Apagada</button>
-              <button data-dim="A">Atenuar zona A</button>
-              <button data-dim="B">Atenuar zona B</button>
-              <button data-dim="C">Atenuar zona C</button>
-            </div>
-            <label class="slider-row">Opacidad <input type="range" id="dim-level" min="0" max="100" step="5"> <b id="dim-val">85%</b></label>
-          </section>
-
-          <section class="exclusions">
-            <div class="stage-head">
-              <h3>Exclusiones del vigilante</h3>
-              <button id="ex-add-target">Excluir la última ventana usada</button>
-            </div>
-            <p class="hint">Estas apps pueden maximizarse libremente (por ejemplo un editor de vídeo o un juego).</p>
-            <div class="ex-cols">
-              <div>
-                <h4>Procesos</h4>
-                <div class="chips" id="ex-processes"></div>
-                <form class="ex-form" data-kind="processes"><input placeholder="obs64.exe" maxlength="80"><button>Añadir</button></form>
-              </div>
-              <div>
-                <h4>Clases de ventana</h4>
-                <div class="chips" id="ex-classes"></div>
-                <form class="ex-form" data-kind="classes"><input placeholder="Chrome_WidgetWin_1" maxlength="80"><button>Añadir</button></form>
-              </div>
-            </div>
+          <section class="language">
+            <h3>Idioma</h3>
+            <p class="hint">El idioma del panel, de los avisos y de los menús de Zonely.</p>
+            <label class="set-row">
+              <i class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></i>
+              <span><strong>Idioma de la interfaz</strong></span>
+              <select id="opt-language" aria-label="Idioma de la interfaz"></select>
+            </label>
           </section>
           </div>
         </div>

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('zones', {
   send: (cmd) => ipcRenderer.invoke('cmd:send', cmd),
   saveProfile: (a) => ipcRenderer.invoke('config:saveProfile', a),
   createProfile: (a) => ipcRenderer.invoke('config:createProfile', a),
+  renameProfile: (a) => ipcRenderer.invoke('config:renameProfile', a),
   deleteProfile: (a) => ipcRenderer.invoke('config:deleteProfile', a),
   setExclusions: (a) => ipcRenderer.invoke('config:setExclusions', a),
   setMonitor: (id) => ipcRenderer.invoke('config:setMonitor', String(id)),

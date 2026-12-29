@@ -7,6 +7,7 @@
 
 PickerGui := ""
 PickerMon := ""            ; monitor del que el selector abierto cambia el perfil
+PkAssets := A_ScriptDir "\assets"
 
 ; Nombre del monitor tal como lo detecta Windows (el que se enseña en el panel); "" si solo hay uno.
 MonitorLabel(id) {
@@ -99,9 +100,10 @@ ShowProfilePicker() {
     g.MarginX := 0, g.MarginY := 0
 
     ; Cabecera integrada con el panel: mismo tono, marca discreta y separador fino.
-    Card(g, 0, 0, winW, 78, PkHeader, (*) => 0)
-    Card(g, 0, 77, winW, 1, PkLine, (*) => 0)
-    g.Add("Picture", "x" (pad + 2) " y20 w44 h44 BackgroundTrans", A_ScriptDir "\assets\zonely.png")
+    ; Sin evento de clic: con él, este fondo quedaba por encima de la X y se comía sus clics.
+    g.Add("Text", "x0 y0 w" winW " h78 Background" PkHeader)
+    g.Add("Text", "x0 y77 w" winW " h1 Background" PkLine)
+    g.Add("Picture", "x" (pad + 2) " y20 w44 h44 BackgroundTrans", PkAssets "\zonely.png")
     g.SetFont("s16 w600 cEEF0F7", "Segoe UI")
     g.Add("Text", "x" (pad + 62) " y20 w" (rowW - 110) " BackgroundTrans", T("Elegir perfil"))
     g.SetFont("s10 w400 c8A92A8", "Segoe UI")
@@ -121,7 +123,7 @@ ShowProfilePicker() {
         pick := PickerChoose.Bind(name)
 
         ; borde (azul si es el perfil actual) y fondo de la fila
-        rowBg := g.Add("Picture", "x" pad " y" ry " w" rowW " h" rowH " +0x100", A_ScriptDir "\assets\profile-row" (cur ? "-active" : "") ".png")
+        rowBg := g.Add("Picture", "x" pad " y" ry " w" rowW " h" rowH " +0x100", PkAssets "\profile-row" (cur ? "-active" : "") ".png")
         rowBg.OnEvent("Click", pick)
 
         ; miniatura ilustrada del escritorio con sus zonas
@@ -151,7 +153,7 @@ ShowProfilePicker() {
 
         ; botón Aplicar / Aplicado
         bx := pad + rowW - btnW - 16, by := ry + (rowH - btnH) // 2
-        buttonBg := g.Add("Picture", "x" bx " y" by " w" btnW " h" btnH " +0x100", A_ScriptDir "\assets\profile-button" (cur ? "-active" : "") ".png")
+        buttonBg := g.Add("Picture", "x" bx " y" by " w" btnW " h" btnH " +0x100", PkAssets "\profile-button" (cur ? "-active" : "") ".png")
         buttonBg.OnEvent("Click", pick)
         g.SetFont("s10 w600 " (cur ? "cFFFFFF" : "cA3A9BD"), "Segoe UI")
         b := g.Add("Text", "x" bx " y" by " w" btnW " h" btnH " BackgroundTrans Center +0x200 +0x100", cur ? T("Aplicado") : T("Aplicar"))

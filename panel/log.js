@@ -47,11 +47,11 @@ $('lg-copy').addEventListener('click', async () => {
 function paintVersion() {
   const pv = config?.version || '?';
   const mv = state.engineUp ? (state.version || '?') : null;
-  const el = $('ver');
-  el.className = '';
-  if (mv === null) el.textContent = t('panel v{pv} · motor detenido', { pv });
-  else if (mv !== pv) { el.textContent = t('panel v{pv} · motor v{mv} (cierra y abre Zonely)', { pv, mv }); el.className = 'ver-warn'; }
-  else el.textContent = `v${pv}`;
+  const mixed = mv !== null && mv !== pv;
+  $('ver').className = 'ver' + (mv === null ? ' down' : mixed ? ' ver-warn' : ' up');
+  $('ver-text').textContent = mv === null ? t('Parado · v{pv}', { pv })
+    : mixed ? t('panel v{pv} · motor v{mv} (cierra y abre Zonely)', { pv, mv })
+      : t('En marcha · v{pv}', { pv });
 }
 
 // Errores de la propia interfaz → registro.

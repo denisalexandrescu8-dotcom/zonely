@@ -5,6 +5,7 @@ document.documentElement.classList.toggle('mac-titlebar', window.zones.platform 
 const VIEWS = {
   zonas:    [t('Zonas'), t('Tu monitor, tus perfiles y sus zonas.')],
   editor:   [t('Editor de perfiles'), t('Ajusta las zonas de un perfil.')],
+  juegos:   [t('Juegos'), t('Qué programas son juegos y cómo se colocan.')],
   atajos:   [t('Atajos'), t('Cambia las combinaciones de teclado del motor.')],
   ajustes:  [t('Ajustes'), t('Personaliza cómo se comportan tus ventanas.')],
   registro: [t('Registro'), t('Lo que hace el motor y la última ventana usada.')],
@@ -27,7 +28,7 @@ for (const b of document.querySelectorAll('.nav-item'))
 document.getElementById('edit-profile').addEventListener('click', () => {
   if (!config || !config.profiles.length) return;
   const select = document.getElementById('ed-profile');
-  select.value = state.profile || config.startProfile || config.profiles[0]?.id || '';
+  select.value = state.profile || config.lastProfile || config.profiles[0]?.id || '';
   select.dispatchEvent(new Event('change'));
   showView('editor');
 });

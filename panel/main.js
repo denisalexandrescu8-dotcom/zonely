@@ -1,12 +1,12 @@
 // Panel de control del gestor de zonas (proceso principal de Electron).
 // El motor es el script AutoHotkey; aquí solo leemos zones.ini / ipc\state.json
 // y dejamos órdenes en ipc\cmd-*.txt (commands.js).
-const { app, BrowserWindow, ipcMain, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const updater = require('./updater');
-const { parseIni, setIniValue, removeIniKey, removeIniSection, appendSection } = require('./ini');
+const { parseIni, setIniValue, removeIniKey, removeIniSection, renameIniSection, appendSection } = require('./ini');
 const { queueCommand } = require('./commands');
 
 // El motor lanza «Zonely --background-update» para buscar e instalar actualizaciones sin enseñar ninguna ventana.
@@ -127,6 +127,19 @@ function readLogTail(n = 300) {
 
 const splitList = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 
+// Último perfil usado en un monitor, si todavía existe ('' si no se sabe).
+function lastProfile(monitorId, profiles) {
+  const files = [path.join(DATA_DIR, 'last-profile.txt')];
+  if (monitorId) files.unshift(monitorFile(monitorId).replace(/\.json$/, '.last'));
+  for (const f of files) {
+    try {
+      const name = fs.readFileSync(f, 'utf8').trim();
+      if (profiles.some((p) => p.id === name)) return name;
+    } catch { /* aún no hay */ }
+  }
+  return '';
+}
+
 function readConfig() {
   const ini = parseIni(fs.readFileSync(INI, 'utf8'));
   const profiles = Object.keys(ini)
@@ -140,19 +153,24 @@ function readConfig() {
     monitor: { w: parseInt(ini.Monitor?.Width ?? 5120, 10), h: parseInt(ini.Monitor?.Height ?? 1440, 10), id: ini.Monitor?.Id ?? '' },
     profiles,
     startProfile: ini.General?.Profile ?? 'ultrawide',
+    lastProfile: lastProfile(ini.Monitor?.Id, profiles) || (ini.General?.Profile ?? 'ultrawide'),      // el último que se usó en este monitor
     version: readVersion(),
     options: {
+      snap: String(ini.Snap?.Enabled ?? '1') === '1',
+      watcher: String(ini.Watcher?.Enabled ?? '1') === '1',
       halves: String(ini.Snap?.Halves ?? '0') === '1',
       restore: String(ini.General?.RestoreOnLeave ?? '1') === '1',
       menubar: String(ini.General?.MenuBarIcon ?? '1') === '1',          // solo macOS: icono en la barra de menús
       animate: String(ini.General?.Animations ?? '1') === '1',          // las ventanas se deslizan hasta su zona (Mac y Windows)
       taskbar: String(ini.General?.AvoidTaskbar ?? '1') === '1',        // solo Windows: las zonas dejan libre la barra de tareas
+      cursorauto: String(ini.CursorLock?.Auto ?? '1') === '1',
       cursorlock: String(ini.CursorLock?.Enabled ?? '1') === '1',      // solo Windows: el ratón no sale de la ventana del juego
       snapkey: ['Shift', 'Ctrl', 'Alt'].includes(ini.Snap?.Key) ? ini.Snap.Key : 'Shift',
       language: LANGS.includes(ini.General?.Language) ? ini.General.Language : 'auto',
       autoupdate: String(ini.General?.AutoUpdate ?? '1') === '1',        // actualizar automáticamente
     },
-    exclusions: { processes: splitList(ini.Exclusions?.Processes), classes: splitList(ini.Exclusions?.Classes) },
+    exclusions: { processes: splitList(ini.Exclusions?.Processes), classes: splitList(ini.Exclusions?.Classes),
+      games: splitList(ini.Exclusions?.Games ?? 'RainbowSix.exe') },      // sin la clave, los motores usan ese mismo valor
   };
 }
 
@@ -231,15 +249,46 @@ function saveProfile({ id, zones }) {
   });
 }
 
+// Nombre de perfil limpio, o un error que se enseña tal cual. `except`: el propio perfil al cambiarle el nombre.
+function checkName(name, profiles, except) {
+  name = String(name || '').trim();
+  if (!NAME_RE.test(name)) throw new Error('El nombre puede llevar letras, números, espacios, guion y guion bajo (hasta 24)');
+  if (profiles.some((p) => p.id !== except && p.id.toLowerCase() === name.toLowerCase())) throw new Error('Ya existe un perfil con ese nombre');
+  return name;
+}
+
 function createProfile({ id, from }) {
-  id = String(id || '').trim();
   const cfg = readConfig();
-  if (!NAME_RE.test(id)) throw new Error('El nombre puede llevar letras, números, espacios, guion y guion bajo (hasta 24)');
-  if (cfg.profiles.some((p) => p.id.toLowerCase() === id.toLowerCase())) throw new Error('Ya existe un perfil con ese nombre');
+  id = checkName(id, cfg.profiles);
   const src = cfg.profiles.find((p) => p.id === from);
   const zones = src ? src.zones : { A: { x: 0, y: 0, w: cfg.monitor.w, h: cfg.monitor.h } };
   const lines = ZONE_KEYS.filter((k) => zones[k]).map((k) => `${k}=${zoneText(zones[k])}`);
   writeIni((t) => appendSection(t, `Profile.${id}`, lines));
+}
+
+// Cambia el nombre de un perfil. Si es el que está en uso lo sigue estando: el motor lo busca por su nombre en
+// monitors/<monitor>.last (o last-profile.txt), así que se pone al día antes de tocar zones.ini.
+function renameProfile({ id, name }) {
+  const cfg = readConfig();
+  if (!cfg.profiles.some((p) => p.id === id)) throw new Error('Perfil no válido');
+  name = checkName(name, cfg.profiles, id);
+  if (name === id) return name;
+  const files = [path.join(DATA_DIR, 'last-profile.txt')];
+  if (cfg.monitor.id) files.push(monitorFile(cfg.monitor.id).replace(/\.json$/, '.last'));
+  const using = files.filter((f) => { try { return fs.readFileSync(f, 'utf8').trim() === id; } catch { return false; } });
+  try {
+    for (const f of using) fs.writeFileSync(f, name, 'utf8');
+    writeIni((t) => {
+      t = renameIniSection(t, `Profile.${id}`, `Profile.${name}`);
+      return cfg.startProfile === id ? setIniValue(t, 'General', 'Profile', name) : t;
+    });
+  } catch (e) {
+    for (const f of using) { try { fs.writeFileSync(f, id, 'utf8'); } catch { /* el motor usará el del ini */ } }
+    throw e;
+  }
+  appendLog('INFO', `Perfil «${id}» renombrado a «${name}»`);
+  try { sendCommand({ type: 'reload' }); } catch { /* motor parado: lo leerá al arrancar */ }
+  return name;
 }
 
 function deleteProfile({ id }) {
@@ -313,11 +362,12 @@ function setMonitor(id) {
   try { sendCommand({ type: 'reload' }); } catch { /* motor parado */ }
 }
 
-function setExclusions({ processes, classes }) {
+function setExclusions({ processes, classes, games }) {
   const ok = (a) => Array.isArray(a) && a.length <= 100 && a.every((s) => typeof s === 'string' && /^[\w.\- ]{1,80}$/.test(s));
-  if (!ok(processes) || !ok(classes)) throw new Error('Exclusiones no válidas');
+  if (!ok(processes) || !ok(classes) || !ok(games)) throw new Error('Exclusiones no válidas');
   writeIni((t) => {
     t = setIniValue(t, 'Exclusions', 'Processes', processes.join(','));
+    t = setIniValue(t, 'Exclusions', 'Games', games.join(','));
     return setIniValue(t, 'Exclusions', 'Classes', classes.join(','));
   });
 }
@@ -339,7 +389,7 @@ function sendCommand(cmd) {
   const ok =
     (cmd.type === 'profile' && profiles.includes(cmd.value)) ||
     (['watcher', 'snap', 'halves', 'restore'].includes(cmd.type) && (cmd.value === 'on' || cmd.value === 'off')) ||
-    (cmd.type === 'dim' && [...ZONE_KEYS, 'off'].includes(cmd.value)) ||
+    (cmd.type === 'dim' && /^(off|[A-F](\+[A-F]){0,5})$/.test(String(cmd.value))) ||
     (cmd.type === 'dimlevel' && /^(100|[1-9]?\d)$/.test(String(cmd.value))) ||
     cmd.type === 'watch' ||
     cmd.type === 'reload' ||
@@ -399,6 +449,7 @@ ipcMain.handle('state:get', () => {
 ipcMain.handle('cmd:send', (_e, cmd) => sendCommand(cmd));
 ipcMain.handle('config:saveProfile', (_e, a) => saveProfile(a));
 ipcMain.handle('config:createProfile', (_e, a) => createProfile(a));
+ipcMain.handle('config:renameProfile', (_e, a) => renameProfile(a));
 ipcMain.handle('config:deleteProfile', (_e, a) => deleteProfile(a));
 ipcMain.handle('config:setExclusions', (_e, a) => setExclusions(a));
 ipcMain.handle('config:setMonitor', (_e, id) => setMonitor(String(id)));
@@ -418,7 +469,7 @@ ipcMain.handle('log:clear', () => { fs.mkdirSync(LOG_DIR, { recursive: true }); 
 ipcMain.handle('log:renderer', (_e, msg) => appendLog('ERROR', `interfaz: ${msg}`));
 ipcMain.handle('config:setOption', (_e, { key, on }) => {
   const map = { halves: ['Snap', 'Halves'], restore: ['General', 'RestoreOnLeave'], menubar: ['General', 'MenuBarIcon'], animate: ['General', 'Animations'], autoupdate: ['General', 'AutoUpdate'],
-    snap: ['Snap', 'Enabled'], watcher: ['Watcher', 'Enabled'], taskbar: ['General', 'AvoidTaskbar'], cursorlock: ['CursorLock', 'Enabled'] };
+    snap: ['Snap', 'Enabled'], watcher: ['Watcher', 'Enabled'], taskbar: ['General', 'AvoidTaskbar'], cursorlock: ['CursorLock', 'Enabled'], cursorauto: ['CursorLock', 'Auto'] };
   if (!map[key]) throw new Error('Opción no válida');
   writeIni((t) => setIniValue(t, map[key][0], map[key][1], on ? '1' : '0'));
 });
@@ -461,6 +512,15 @@ ipcMain.handle('config:setGameZone', (_e, { profile, zone }) => {
 ipcMain.handle('engine:start', () => startEngine());
 ipcMain.handle('update:check', () => updater.check(true));        // «Buscar ahora» (Ajustes → Actualizaciones)
 
+// Colores de la ventana según el tema del sistema (los mismos que --side, --bg y --muted en styles.css).
+const chromeColors = () => (nativeTheme.shouldUseDarkColors ? { bar: '#080d13', symbol: '#91a0b1', back: '#0b1017' } : { bar: '#e7ecf3', symbol: '#687789', back: '#edf1f7' });
+nativeTheme.on('updated', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const c = chromeColors();
+  mainWindow.setBackgroundColor(c.back);
+  if (process.platform === 'win32') mainWindow.setTitleBarOverlay({ color: c.bar, symbolColor: c.symbol, height: 36 });
+});
+
 let mainWindow = null;
 function createWindow() {
   const win = new BrowserWindow({
@@ -469,12 +529,12 @@ function createWindow() {
     minWidth: 760,
     minHeight: 560,
     center: true,                  // siempre en el centro de la pantalla, sea cual sea el perfil
-    backgroundColor: '#0b0f17',
+    backgroundColor: chromeColors().back,
     autoHideMenuBar: true,
     title: 'Zonely',
     ...(process.platform === 'win32' ? {
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#0b0f17', symbolColor: '#94a3b8', height: 36 },
+      titleBarOverlay: { color: chromeColors().bar, symbolColor: chromeColors().symbol, height: 36 },
     } : {}),
     ...(process.platform === 'darwin' ? {
       titleBarStyle: 'hidden',

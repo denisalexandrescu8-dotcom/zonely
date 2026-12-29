@@ -66,9 +66,14 @@ function removeIniSection(text, section) {
   return out.join(eol);
 }
 
+// Cambia el nombre de una sección en su sitio: sus claves, sus comentarios y el orden no se tocan.
+function renameIniSection(text, from, to) {
+  return text.replace(/^([ \t]*)\[(.+)\]([ \t]*)(?=\r?$)/gm, (line, before, name, after) => (name === from ? `${before}[${to}]${after}` : line));
+}
+
 function appendSection(text, section, lines) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   return text.replace(/\s*$/, '') + eol + eol + `[${section}]` + eol + lines.join(eol) + eol;
 }
 
-module.exports = { parseIni, setIniValue, removeIniKey, removeIniSection, appendSection };
+module.exports = { parseIni, setIniValue, removeIniKey, removeIniSection, renameIniSection, appendSection };
