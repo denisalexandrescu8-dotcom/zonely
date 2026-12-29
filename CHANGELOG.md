@@ -1,6 +1,6 @@
 # Historial de versiones
 
-## Sin publicar
+## 0.65.0
 - **Cambiar el nombre de los perfiles:** en Zonas → Editar, con el botón *Cambiar nombre*. El perfil en uso sigue activo y conserva sus zonas y su zona de juego.
 - **Windows: los perfiles con acentos o ñ en el nombre funcionan.** Antes aparecían con el nombre roto y no se podían activar.
 - **Aviso cuando Zonely está parado**, en todas las vistas y con un botón para encenderlo. El panel enseña el último perfil usado y los ajustes guardados, no otros.
