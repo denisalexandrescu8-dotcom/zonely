@@ -49,7 +49,9 @@ StringsTable := Map(
         "Perfil aplicado", "Profile applied",
         "●  Activo ahora", "●  Active now",
         "pantalla completa, sin zonas", "full screen, no zones",
-        "Pantalla completa, sin zonas", "Full screen, no zones"
+        "Pantalla completa, sin zonas", "Full screen, no zones",
+        "Ratón bloqueado en esta ventana", "Mouse locked to this window",
+        "Ratón libre", "Mouse released"
     ),
     "fr", Map(
         "Abrir Zonely", "Ouvrir Zonely",
@@ -93,7 +95,9 @@ StringsTable := Map(
         "Perfil aplicado", "Profil appliqué",
         "●  Activo ahora", "●  Actif maintenant",
         "pantalla completa, sin zonas", "plein écran, sans zones",
-        "Pantalla completa, sin zonas", "Plein écran, sans zones"
+        "Pantalla completa, sin zonas", "Plein écran, sans zones",
+        "Ratón bloqueado en esta ventana", "Souris verrouillée dans cette fenêtre",
+        "Ratón libre", "Souris libérée"
     ),
     "de", Map(
         "Abrir Zonely", "Zonely öffnen",
@@ -137,7 +141,9 @@ StringsTable := Map(
         "Perfil aplicado", "Profil angewendet",
         "●  Activo ahora", "●  Jetzt aktiv",
         "pantalla completa, sin zonas", "Vollbild, ohne Zonen",
-        "Pantalla completa, sin zonas", "Vollbild, ohne Zonen"
+        "Pantalla completa, sin zonas", "Vollbild, ohne Zonen",
+        "Ratón bloqueado en esta ventana", "Maus in diesem Fenster gesperrt",
+        "Ratón libre", "Maus freigegeben"
     ),
     "pt", Map(
         "Abrir Zonely", "Abrir o Zonely",
@@ -181,7 +187,9 @@ StringsTable := Map(
         "Perfil aplicado", "Perfil aplicado",
         "●  Activo ahora", "●  Ativo agora",
         "pantalla completa, sin zonas", "tela cheia, sem zonas",
-        "Pantalla completa, sin zonas", "Tela cheia, sem zonas"
+        "Pantalla completa, sin zonas", "Tela cheia, sem zonas",
+        "Ratón bloqueado en esta ventana", "Mouse bloqueado nesta janela",
+        "Ratón libre", "Mouse liberado"
     ),
     "it", Map(
         "Abrir Zonely", "Apri Zonely",
@@ -225,7 +233,9 @@ StringsTable := Map(
         "Perfil aplicado", "Profilo applicato",
         "●  Activo ahora", "●  Attivo ora",
         "pantalla completa, sin zonas", "schermo intero, senza zone",
-        "Pantalla completa, sin zonas", "Schermo intero, senza zone"
+        "Pantalla completa, sin zonas", "Schermo intero, senza zone",
+        "Ratón bloqueado en esta ventana", "Mouse bloccato in questa finestra",
+        "Ratón libre", "Mouse libero"
     )
 )
 

@@ -81,6 +81,7 @@ La guía de GitHub incluye instrucciones de instalación y permisos para macOS.
 | `Win+Alt+P` | Elegir perfil |
 | `Win+Alt+W` | Activar/desactivar el vigilante |
 | `Win+Alt+O` | Capa oscura sobre la zona que no está activa |
+| `Win+Alt+L` | Bloquear/soltar el ratón en la ventana activa |
 | `Win+Alt+D` | Ventana de depuración de la ventana activa |
 
 ## Cómo funciona

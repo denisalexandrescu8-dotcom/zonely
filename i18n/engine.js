@@ -51,5 +51,7 @@ const ROWS = [
   ['●  Activo ahora', '●  Active now', '●  Actif maintenant', '●  Jetzt aktiv', '●  Ativo agora', '●  Attivo ora'],
   ['pantalla completa, sin zonas', 'full screen, no zones', 'plein écran, sans zones', 'Vollbild, ohne Zonen', 'tela cheia, sem zonas', 'schermo intero, senza zone'],
   ['Pantalla completa, sin zonas', 'Full screen, no zones', 'Plein écran, sans zones', 'Vollbild, ohne Zonen', 'Tela cheia, sem zonas', 'Schermo intero, senza zone'],
+  ['Ratón bloqueado en esta ventana', 'Mouse locked to this window', 'Souris verrouillée dans cette fenêtre', 'Maus in diesem Fenster gesperrt', 'Mouse bloqueado nesta janela', 'Mouse bloccato in questa finestra'],
+  ['Ratón libre', 'Mouse released', 'Souris libérée', 'Maus freigegeben', 'Mouse liberado', 'Mouse libero'],
 ];
 module.exports = { ORDER, ROWS };

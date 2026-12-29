@@ -36,7 +36,7 @@ console.log('3) archivos empaquetados: ok');
 
 // 4) Cada opción de Ajustes tiene su clave en el panel, y cada traducción sus seis idiomas
 const main = read('main.js');
-for (const key of ['halves', 'restore', 'animate', 'menubar', 'autoupdate', 'snap', 'watcher', 'taskbar']) assert.ok(new RegExp(`\\b${key}: \\['`).test(main), key);
+for (const key of ['halves', 'restore', 'animate', 'menubar', 'autoupdate', 'snap', 'watcher', 'taskbar', 'cursorlock']) assert.ok(new RegExp(`\\b${key}: \\['`).test(main), key);
 const { LOCALES } = require('./locales');
-for (const [lang, table] of Object.entries(LOCALES)) for (const s of ['Respetar la barra de tareas', 'Animar al colocar']) assert.ok(lang === 'es' || table[s], `${lang}: ${s}`);
+for (const [lang, table] of Object.entries(LOCALES)) for (const s of ['Respetar la barra de tareas', 'Bloquear el ratón en el juego', 'Animar al colocar']) assert.ok(lang === 'es' || table[s], `${lang}: ${s}`);
 console.log('4) ajustes y traducciones: ok');

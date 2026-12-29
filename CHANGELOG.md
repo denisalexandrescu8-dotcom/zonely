@@ -1,5 +1,8 @@
 # Historial de versiones
 
+## 0.64.0
+- **Windows: el ratón no sale del juego.** Con un perfil con zonas y un juego en primer plano (modo juego o lista `Games`), el cursor se queda en su ventana y no hace aparecer la barra de tareas. Se suelta al cambiar de ventana. Win+Alt+L lo activa o desactiva en cada programa, y lo recuerda; se apaga del todo en Ajustes → *Bloquear el ratón en el juego* (`[CursorLock] Enabled`).
+
 ## 0.63.0
 - **Actualizaciones:** la comprobación en segundo plano ya no trae el panel al frente; si está abierto, se hace al cerrarlo. Abrir Zonely mientras se actualiza vuelve a enseñar el panel. No se instala nada solo mientras haya una ventana en modo juego.
 - **Windows: las zonas respetan la barra de tareas.** Terminan donde empieza la barra, para que no tape las ventanas. El modo juego y la capa oscura siguen usando la altura completa. Se puede apagar en Ajustes → *Respetar la barra de tareas* (`[General] AvoidTaskbar`).

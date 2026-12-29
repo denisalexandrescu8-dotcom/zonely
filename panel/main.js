@@ -147,6 +147,7 @@ function readConfig() {
       menubar: String(ini.General?.MenuBarIcon ?? '1') === '1',          // solo macOS: icono en la barra de menús
       animate: String(ini.General?.Animations ?? '1') === '1',          // las ventanas se deslizan hasta su zona (Mac y Windows)
       taskbar: String(ini.General?.AvoidTaskbar ?? '1') === '1',        // solo Windows: las zonas dejan libre la barra de tareas
+      cursorlock: String(ini.CursorLock?.Enabled ?? '1') === '1',      // solo Windows: el ratón no sale de la ventana del juego
       snapkey: ['Shift', 'Ctrl', 'Alt'].includes(ini.Snap?.Key) ? ini.Snap.Key : 'Shift',
       language: LANGS.includes(ini.General?.Language) ? ini.General.Language : 'auto',
       autoupdate: String(ini.General?.AutoUpdate ?? '1') === '1',        // actualizar automáticamente
@@ -417,7 +418,7 @@ ipcMain.handle('log:clear', () => { fs.mkdirSync(LOG_DIR, { recursive: true }); 
 ipcMain.handle('log:renderer', (_e, msg) => appendLog('ERROR', `interfaz: ${msg}`));
 ipcMain.handle('config:setOption', (_e, { key, on }) => {
   const map = { halves: ['Snap', 'Halves'], restore: ['General', 'RestoreOnLeave'], menubar: ['General', 'MenuBarIcon'], animate: ['General', 'Animations'], autoupdate: ['General', 'AutoUpdate'],
-    snap: ['Snap', 'Enabled'], watcher: ['Watcher', 'Enabled'], taskbar: ['General', 'AvoidTaskbar'] };
+    snap: ['Snap', 'Enabled'], watcher: ['Watcher', 'Enabled'], taskbar: ['General', 'AvoidTaskbar'], cursorlock: ['CursorLock', 'Enabled'] };
   if (!map[key]) throw new Error('Opción no válida');
   writeIni((t) => setIniValue(t, map[key][0], map[key][1], on ? '1' : '0'));
 });

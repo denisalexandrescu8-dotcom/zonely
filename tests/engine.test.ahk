@@ -22,6 +22,7 @@ FileAppend("[General]`nProfile=dual`n[Monitor]`nWidth=1000`nHeight=500`n[Profile
 #Include ..\lib\Watcher.ahk
 #Include ..\lib\Debug.ahk
 #Include ..\lib\Dim.ahk
+#Include ..\lib\CursorLock.ahk
 #Include ..\lib\Snap.ahk
 #Include ..\lib\Restore.ahk
 #Include ..\lib\Hotkeys.ahk
@@ -35,6 +36,7 @@ try {
     TestMigration()
     TestQueue()
     TestTaskbar()
+    TestCursorLock()
 } catch Error as e {
     TestFails++
     Say("ERROR: " e.Message " (" e.File ":" e.Line ")")
@@ -92,6 +94,27 @@ TestQueue() {
     for file in IpcPending(dir)
         names .= SubStr(file, StrLen(dir) + 2) " "
     Same(names, "cmd-00000000000000001.txt cmd-00000000000000002.txt cmd.txt ", "órdenes por orden de llegada")
+}
+
+; Ventana propia en la zona B: solo se calcula el rectángulo, no se mueve ni se encierra el ratón.
+TestCursorLock() {
+    Config.Load()
+    Same(ListJoin(ListWithout(["a.exe", "B.exe"], "b.EXE")), "a.exe", "quita un programa de la lista")
+    g := Gui("-Caption +ToolWindow")
+    z := Config.Zones["B"].Whole
+    g.Show("NA x" z.X " y" z.Y " w200 h200")
+    WinMove(z.X, z.Y, z.W, z.H, g.Hwnd)
+    exe := WinGetProcessName(g.Hwnd)
+    Same(CursorLockRect(g.Hwnd), 0, "un programa cualquiera no bloquea el ratón")
+    Config.GameProcesses := [exe]
+    r := CursorLockRect(g.Hwnd)
+    Same(r ? r[1] "," r[2] "," r[3] "," r[4] : "", z.X "," z.Y "," TestR "," (TestB - 2), "un juego encierra el ratón en su zona, sin el borde inferior")
+    Config.CursorLockOff := [exe]
+    Same(CursorLockRect(g.Hwnd), 0, "desactivado con el atajo")
+    Config.CursorLockOff := [], Config.GameProcesses := [], Config.CursorLockOn := [exe]
+    Same(CursorLockRect(g.Hwnd) != 0, 1, "activado con el atajo")
+    g.Destroy()
+    Config.Load()
 }
 
 TestTaskbar() {

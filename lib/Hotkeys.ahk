@@ -23,6 +23,7 @@ HotkeyTable := [
     ["SwitchProfile", "Elegir perfil (abre un selector)",           "#!p",          () => ShowProfilePicker()],
     ["ToggleWatcher", "Activar/desactivar el vigilante",          "#!w",          () => ToggleWatcher()],
     ["ToggleDim",    "Capa oscura sobre la otra zona",            "#!o",          () => ToggleDim()],
+    ["ToggleCursorLock", "Bloquear el ratón en la ventana activa", "#!l",        () => ToggleCursorLock()],
     ["ToggleDebug",  "Ventana de depuración",                     "#!d",          () => ToggleDebug()],
 ]
 

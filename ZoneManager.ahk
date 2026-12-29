@@ -27,6 +27,7 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 #Include lib\Watcher.ahk
 #Include lib\Debug.ahk
 #Include lib\Dim.ahk
+#Include lib\CursorLock.ahk
 #Include lib\Snap.ahk
 #Include lib\Restore.ahk
 #Include lib\Hotkeys.ahk
@@ -54,6 +55,7 @@ TrayWatcherChecked(Config.WatcherEnabled)
 if Config.SnapEnabled
     StartSnap()
 StartRestore()
+StartCursorLock()
 RegisterHotkeys()
 StartIpc()
 StartBackgroundUpdates()

@@ -48,6 +48,9 @@ class Config {
     static ExcludeProcesses := []
     static ExcludeClasses := []
     static GameProcesses := []         ; juegos: el encaje, el vigilante y la restauración los ignoran por completo
+    static CursorLock := true          ; el ratón no sale de la ventana del juego ([CursorLock], ver CursorLock.ahk)
+    static CursorLockOn := []          ; programas activados con el atajo
+    static CursorLockOff := []         ; juegos desactivados con el atajo
     static AnimateWindows := true      ; las ventanas se deslizan hasta su zona en vez de aparecer de golpe ([General] Animations)
     ; Un contexto por monitor con zonas: el elegido en el panel ([Monitor] de zones.ini, el «principal» del motor) y los demás
     ; que tienen su conjunto de perfiles en monitors\<monitor>.ini. Los campos de arriba (Profiles, ProfileName, Mon*…) son
@@ -249,7 +252,7 @@ class Config {
         names := ["ProfileOrder", "GameZoneOf", "Profiles", "ProfileName", "MonW", "MonH", "MonLeft", "MonTop", "MonId"
             , "AreaLeft", "AreaTop", "AreaW", "AreaH", "AvoidTaskbar", "MainId", "Parked", "DesignW", "DesignH", "DimOpacity", "SnapHalves"
             , "RestoreOnLeave", "SnapEnabled", "SnapKey", "WatcherEnabled", "WatcherInterval", "ExcludeProcesses"
-            , "ExcludeClasses", "GameProcesses", "AnimateWindows"]
+            , "ExcludeClasses", "GameProcesses", "AnimateWindows", "CursorLock", "CursorLockOn", "CursorLockOff"]
         old := Map()
         for name in names
             old[name] := this.%name%
@@ -322,6 +325,9 @@ class Config {
             throw Error("[Snap] Key debe ser Shift, Ctrl o Alt (es '" this.SnapKey "')")
         this.ExcludeProcesses := this._ReadList("Exclusions", "Processes")
         this.ExcludeClasses := this._ReadList("Exclusions", "Classes")
+        this.CursorLock := IniRead(this.IniPath, "CursorLock", "Enabled", 1) = 1
+        this.CursorLockOn := this._ReadList("CursorLock", "On")
+        this.CursorLockOff := this._ReadList("CursorLock", "Off")
         raw := IniRead(this.IniPath, "Exclusions", "Games", "RainbowSix.exe")     ; sin la clave: solo Siege
         this.GameProcesses := []
         for item in StrSplit(raw, ",", " `t")

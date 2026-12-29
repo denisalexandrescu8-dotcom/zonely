@@ -81,6 +81,7 @@ The GitHub user guide includes the macOS installation and permissions instructio
 | `Win+Alt+P` | Profile picker |
 | `Win+Alt+W` | Toggle the maximize watcher |
 | `Win+Alt+O` | Dim the zone that is not active |
+| `Win+Alt+L` | Lock/release the mouse in the active window |
 | `Win+Alt+D` | Debug window for the active window |
 
 ## How it works
