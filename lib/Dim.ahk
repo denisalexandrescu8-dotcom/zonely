@@ -29,7 +29,7 @@ DimRefresh() {
     for name, _ in wanted {
         if !DimGuis.Has(name) {
             ; -Caption sin bordes | E0x20 click-through | E0x08000000 no roba el foco
-            g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000")
+            g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000 -DPIScale")   ; las zonas ya van en píxeles reales
             g.BackColor := "000000"
             DimGuis[name] := g
         }

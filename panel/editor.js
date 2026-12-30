@@ -395,6 +395,7 @@ edEl.save.addEventListener('click', async () => {
     ed.savedKey = edKey();
     await window.zones.send({ type: 'reload' });      // el motor relee zones.ini (conserva perfil y interruptores)
     edNote(t('Guardado.'));
+    await refresh();                                  // «Deshacer» parte ya de lo que se acaba de guardar
   } catch (err) {
     edNote(String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
   }
@@ -499,11 +500,13 @@ edEl.del.addEventListener('click', async () => {
 });
 
 // ---------- exclusiones ----------
-async function exSave(kind, list) {
-  const ex = { ...config.exclusions, [kind]: list };
-  await window.zones.setExclusions(ex);
-  await window.zones.send({ type: 'reload' });
-  setTimeout(refresh, 1500);
+async function exSave(kind, name, on) {
+  try {
+    await window.zones.setExclusion(kind, name, on);
+    refresh();                                        // se ve ya; el motor lo aplica al recargar
+    await window.zones.send({ type: 'reload' });
+  } catch (err) { window.zones.logError(`listas: ${err && err.message}`); }
+  refreshSoon();
 }
 
 function exPaint() {
@@ -527,7 +530,7 @@ function exPaint() {
       const del = document.createElement('button');
       del.textContent = '✕';
       del.title = t('Quitar');
-      del.onclick = () => exSave(kind, config.exclusions[kind].filter((x) => x !== item));
+      del.onclick = () => exSave(kind, item, false);
       chip.append(label, del);
       box.appendChild(chip);
     }
@@ -535,10 +538,8 @@ function exPaint() {
   $('ex-add-target').disabled = $('ex-add-game').disabled = !state.engineUp || !state.target;
 }
 
-// El motor compara los nombres sin distinguir mayúsculas: no se repiten.
 function exAdd(kind, name) {
-  const list = config.exclusions[kind];
-  if (name && !list.some((x) => x.toLowerCase() === name.toLowerCase())) exSave(kind, [...list, name]);
+  if (name) exSave(kind, name, true);
 }
 
 for (const form of document.querySelectorAll('.ex-form')) {
@@ -547,7 +548,8 @@ for (const form of document.querySelectorAll('.ex-form')) {
     const input = form.querySelector('input');
     const v = input.value.trim();
     const kind = form.dataset.kind;
-    if (!/^[\w.\- ]{1,80}$/.test(v)) { input.setCustomValidity(t('Solo letras, números, punto, guion y espacio')); input.reportValidity(); input.setCustomValidity(''); return; }
+    if (!v) return;
+    if (!/^[^,"]{1,80}$/.test(v)) { input.setCustomValidity(t('Escribe un solo nombre, sin comas ni comillas')); input.reportValidity(); input.setCustomValidity(''); return; }
     exAdd(kind, v);
     input.value = '';
   });

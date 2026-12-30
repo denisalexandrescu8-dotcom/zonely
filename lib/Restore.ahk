@@ -124,6 +124,11 @@ RestoreTrack(hwnd) {
         z := ZoneOf(hwnd)
         o := ZoneOrig[hwnd]
         o["zone"] := [z.X, z.Y, z.Right, z.Bottom]
+        v := GetVisibleRect(hwnd), m := MonitorAreaAt(z.X + z.W // 2, z.Y + z.H // 2)
+        vw := v["R"] - v["L"], vh := v["B"] - v["T"]
+        ; Hay apps que no bajan de un ancho o un alto: si la ventana no cabe en la zona pero sí en el monitor, sobresalir no es «salirse»
+        if (vw > z.W + 10 || vh > z.H + 10) && vw <= m[3] - m[1] && vh <= m[4] - m[2]
+            o["zone"] := [Min(z.X, v["L"]), Min(z.Y, v["T"]), Max(z.Right, v["R"]), Max(z.Bottom, v["B"])]
         o["pending"] := 0
     }
 }

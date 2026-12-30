@@ -15,8 +15,8 @@ Notify(text, ms := 1200) {
 
 ; Ventana activa si se puede gestionar; si no, 0 y avisa.
 ; Con un perfil sin zonas las acciones de colocación no tienen sentido.
-ActiveManageable(target := 0) {
-    if !Config.Zoned {
+ActiveManageable(target := 0, needZones := true) {
+    if needZones && !Config.Zoned {
         Notify(T("El perfil «{name}» no tiene zonas", "name", Config.ProfileName))
         return 0
     }
@@ -26,6 +26,14 @@ ActiveManageable(target := 0) {
         return 0
     }
     return hwnd
+}
+
+; Windows no deja a Zonely tocar esta ventana (programas de administrador, algunos anti-cheat).
+NotifyBlocked(hwnd) {
+    name := "?"
+    try name := WinGetProcessName(hwnd)
+    Log("Windows no deja mover ni cambiar esta ventana: " name, "WARN")
+    Notify(T("Windows no deja a Zonely cambiar esta ventana (¿se abrió como administrador?)"), 3500)
 }
 
 HasValue(arr, val) {
@@ -182,19 +190,36 @@ PlaceInRect(hwnd, x, y, w, h, record := true) {
         WinMove(x - insetL, y - insetT, w + insetL + insetR, h + insetT + insetB, hwnd)
         WindowBorder(hwnd, false)             ; sin la línea de 1 px del borde: la ventana queda pegada al borde de la zona
     } catch {
-        return                                ; la ventana se cerró a mitad de la colocación: no hay nada que hacer
+        if WinExist(hwnd)                     ; si se cerró a mitad de la colocación no hay nada que hacer
+            NotifyBlocked(hwnd)
+        if record && ZoneOrig.Has(hwnd) && ZoneOrig[hwnd]["zone"] = ""
+            RestoreForget(hwnd)
+        return
     }
 
     ; Comprobación: ¿ha respetado el tamaño pedido? (útil para saber qué juegos "se resisten")
     Sleep(60)
     try {
+        ; Al soltar un arrastre, la app puede colocar la ventana una última vez después que nosotros: se repite.
+        if !RectIs(GetVisibleRect(hwnd), x, y, w, h) && WinGetMinMax(hwnd) = 0 && !GetKeyState("LButton") {
+            WinMove(x - insetL, y - insetT, w + insetL + insetR, h + insetT + insetB, hwnd)
+            Sleep(60)
+        }
         v := GetVisibleRect(hwnd)
-        if Abs(v["L"] - x) > 2 || Abs(v["T"] - y) > 2 || Abs((v["R"] - v["L"]) - w) > 2 || Abs((v["B"] - v["T"]) - h) > 2
+        if !RectIs(v, x, y, w, h) {
+            ; Más grande que la zona (la app tiene un tamaño mínimo): que al menos no se salga del monitor.
+            m := MonitorAreaAt(x + w // 2, y + h // 2), vw := v["R"] - v["L"], vh := v["B"] - v["T"]
+            if WinGetMinMax(hwnd) = 0 && (vw > w + 2 || vh > h + 2) && vw <= m[3] - m[1] && vh <= m[4] - m[2]
+                WinMove(Min(x, m[3] - vw) - insetL, Min(y, m[4] - vh) - insetT, , , hwnd)
             Log("No respeta la zona: " WinGetProcessName(hwnd) " · pedido " x "," y " " w "x" h " · obtenido " v["L"] "," v["T"] " " (v["R"] - v["L"]) "x" (v["B"] - v["T"]), "WARN")
+        }
     }
     if record
         RestoreTrack(hwnd)                 ; ahora está en esta zona
 }
+
+; ¿La parte visible está en (x, y, w, h), con 2 px de margen?
+RectIs(v, x, y, w, h) => Abs(v["L"] - x) <= 2 && Abs(v["T"] - y) <= 2 && Abs(v["R"] - v["L"] - w) <= 2 && Abs(v["B"] - v["T"] - h) <= 2
 
 ; Rectángulo [izquierda, arriba, derecha, abajo] del monitor que contiene el punto (el elegido si no cae en ninguno).
 MonitorAreaAt(x, y) {
@@ -288,7 +313,12 @@ UndoPush(hwnd) {
         if mm = -1
             return                                   ; minimizada: su posición no sirve
         WinGetPos(&x, &y, &w, &h, hwnd)
-        UndoStack.Push(Map("hwnd", hwnd, "x", x, "y", y, "w", w, "h", h, "mm", mm))
+        wp := Buffer(44, 0)                          ; maximizada: además, el tamaño que tendría sin maximizar
+        NumPut("uint", 44, wp)
+        DllCall("GetWindowPlacement", "ptr", hwnd, "ptr", wp)
+        ; Si ya estaba en una zona, también su tamaño original: al deshacer sigue pudiendo recuperarlo.
+        orig := ZoneOrig.Has(hwnd) && ZoneOrig[hwnd]["zone"] != "" ? ZoneOrig[hwnd].Clone() : 0
+        UndoStack.Push(Map("hwnd", hwnd, "x", x, "y", y, "w", w, "h", h, "mm", mm, "wp", wp, "orig", orig))
         if UndoStack.Length > 20
             UndoStack.RemoveAt(1)
     }
@@ -302,14 +332,23 @@ UndoPlacement() {
             continue
         try {
             hwnd := e["hwnd"]
-            if WinGetMinMax(hwnd) != 0
-                WinRestore(hwnd)
-            if e["mm"] = 1
-                WinMaximize(hwnd)
-            else
+            if e["mm"] = 1 {
+                WatcherAllowed[hwnd] := A_TickCount    ; el vigilante la deja maximizada hasta que se restaure
+                DllCall("SetWindowPlacement", "ptr", hwnd, "ptr", e["wp"])
+            } else {
+                if WinGetMinMax(hwnd) != 0
+                    WinRestore(hwnd)
                 WinMove(e["x"], e["y"], e["w"], e["h"], hwnd)
-            RestoreForget(hwnd)                        ; vuelve a como estaba: ya no hay nada que restaurar
-            WindowBorder(hwnd, true)
+            }
+            RestoreForget(hwnd)
+            if e["orig"] && Config.RestoreOnLeave {    ; vuelve a la zona de antes, con su tamaño original apuntado
+                e["orig"]["pending"] := 0
+                if e["orig"].Has("resizePending")
+                    e["orig"].Delete("resizePending")
+                ZoneOrig[hwnd] := e["orig"]
+                RestoreArm()
+            }
+            WindowBorder(hwnd, !e["orig"])
             Log("Deshacer: " WinGetProcessName(hwnd) " vuelve a " e["x"] "," e["y"] " " e["w"] "x" e["h"])
             Notify(T("Colocación deshecha"))
             return

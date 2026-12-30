@@ -192,7 +192,7 @@ const LOCALE_ROWS = [
   ['Añadir', 'Add', 'Ajouter', 'Hinzufügen', 'Adicionar', 'Aggiungi'],
   ['Ninguna', 'None', 'Aucune', 'Keine', 'Nenhuma', 'Nessuna'],
   ['Quitar', 'Remove', 'Retirer', 'Entfernen', 'Remover', 'Rimuovi'],
-  ['Solo letras, números, punto, guion y espacio', 'Only letters, numbers, dot, hyphen and space', 'Uniquement lettres, chiffres, point, tiret et espace', 'Nur Buchstaben, Ziffern, Punkt, Bindestrich und Leerzeichen', 'Somente letras, números, ponto, hífen e espaço', 'Solo lettere, numeri, punto, trattino e spazio'],
+  ['Escribe un solo nombre, sin comas ni comillas', 'Type a single name, without commas or quotes', 'Saisissez un seul nom, sans virgules ni guillemets', 'Gib einen einzelnen Namen ein, ohne Kommas oder Anführungszeichen', 'Digite um só nome, sem vírgulas nem aspas', 'Scrivi un solo nome, senza virgole né virgolette'],
   ['Idioma', 'Language', 'Langue', 'Sprache', 'Idioma', 'Lingua'],
   ['El idioma del panel, de los avisos y de los menús de Zonely.', 'The language of the panel, the notices and the Zonely menus.', 'La langue du panneau, des avis et des menus de Zonely.', 'Die Sprache von Panel, Hinweisen und Menüs von Zonely.', 'O idioma do painel, dos avisos e dos menus do Zonely.', 'La lingua del pannello, degli avvisi e dei menu di Zonely.'],
   ['Idioma de la interfaz', 'Interface language', 'Langue de l’interface', 'Sprache der Oberfläche', 'Idioma da interface', 'Lingua dell’interfaccia'],

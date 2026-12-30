@@ -22,6 +22,7 @@ InitTray() {
     tray.Add(T("Pausar atajos"), TogglePause)
     tray.Add()
     tray.Add(T("Salir"), (*) => ExitApp())
+    TrayPausedChecked()
 }
 
 TrayProfiles := Menu()
@@ -64,8 +65,13 @@ OpenPanel(*) {
 }
 
 ; Pausa/reanuda todos los atajos. Marca la entrada cuando está en pausa.
-TogglePause(itemName, *) {
+TogglePause(*) {
     Suspend(-1)
+    TrayPausedChecked()
+}
+
+TrayPausedChecked() {
+    itemName := T("Pausar atajos")
     if A_IsSuspended {
         A_TrayMenu.Check(itemName)
         A_IconTip := T("{name} (PAUSADO)", "name", TrayName)

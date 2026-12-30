@@ -85,6 +85,14 @@ function paintCards(activeId) {
   }
 }
 
+const toggled = {};      // interruptores recién pulsados: { watcher: { on, until } }
+// El motor tarda un momento en aplicar un interruptor: hasta que lo confirma se enseña lo que se ha pulsado, no lo de antes.
+function toggleValue(key) {
+  const now = !!state[key], asked = toggled[key];
+  if (asked && (asked.on === now || Date.now() > asked.until)) delete toggled[key];
+  return toggled[key] ? toggled[key].on : now;
+}
+
 function paintOptions(active) {
   // La ayuda solo sale cuando arrastrar sirve de algo: motor en marcha, encaje encendido y un perfil con zonas.
   $('quick-help').hidden = !state.engineUp || !state.snap || !active.zones.B;
@@ -94,7 +102,7 @@ function paintOptions(active) {
   for (const [ids, key] of [[['watcher', 'quick-watcher'], 'watcher'], [['snap', 'quick-snap'], 'snap']])      // en Ajustes y en Zonas
     for (const id of ids) {
       $(id).disabled = !state.engineUp;
-      $(id).checked = state.engineUp ? !!state[key] : !!config.options?.[key];
+      $(id).checked = state.engineUp ? toggleValue(key) : !!config.options?.[key];
     }
   const sk = $('opt-snapkey');
   if (document.activeElement !== sk && config.options?.snapkey) sk.value = config.options.snapkey;
@@ -225,9 +233,10 @@ async function refresh() {
 
 // Encaje y vigilante: se aplican ya en el motor y se guardan en zones.ini, para que sigan igual al reiniciar.
 async function saveToggle(key, on) {
+  toggled[key] = { on, until: Date.now() + 4000 };
   await window.zones.send({ type: key, value: on ? 'on' : 'off' });
   await window.zones.setOption(key, on);
-  refresh();
+  refreshSoon();
 }
 for (const [id, key] of [['watcher', 'watcher'], ['quick-watcher', 'watcher'], ['snap', 'snap'], ['quick-snap', 'snap']])
   $(id).addEventListener('change', (e) => saveToggle(key, e.target.checked));

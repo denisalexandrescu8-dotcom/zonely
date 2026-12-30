@@ -50,11 +50,10 @@ RefreshFrame(hwnd) {
 ; keep = true: "conservar tamaño": sin bordes pero con el MISMO tamaño interior que tenía
 ; (para juegos con una resolución propia, p. ej. 2560x1440 en una zona de 3440), centrado en la zona A.
 ToggleGameMode(target := 0, keep := false) {
-    if !(hwnd := ActiveManageable(target))
-        return
-    if GameSaved.Has(hwnd)
+    hwnd := target ? target : WinExist("A")
+    if hwnd && GameSaved.Has(hwnd)                       ; salir se puede siempre, aunque el perfil de ahora no tenga zonas
         LeaveGameMode(hwnd)
-    else
+    else if hwnd := ActiveManageable(target)
         EnterGameMode(hwnd, keep)
 }
 
@@ -75,8 +74,14 @@ EnterGameMode(hwnd, keep := false) {
     if WinGetMinMax(hwnd) != 0
         WinRestore(hwnd)
     WinGetClientPos(, , &cw, &ch, hwnd)                  ; tamaño interior (lo que dibuja el juego)
-    WinSetStyle("-" (WS_CAPTION | WS_THICKFRAME), hwnd)
-    WinSetExStyle("-" WS_EX_FRAME, hwnd)
+    try {
+        WinSetStyle("-" (WS_CAPTION | WS_THICKFRAME), hwnd)
+        WinSetExStyle("-" WS_EX_FRAME, hwnd)
+    } catch {                                            ; de administrador o protegida: no queda apuntada como en modo juego
+        GameSaved.Delete(hwnd)
+        NotifyBlocked(hwnd)
+        return
+    }
     RefreshFrame(hwnd)
 
     z := GameZone(hwnd)

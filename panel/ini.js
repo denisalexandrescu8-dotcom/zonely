@@ -1,4 +1,18 @@
 // Lectura y escritura de zones.ini como texto (conserva comentarios y orden). Sin Electron: se prueba con Node.
+const fs = require('fs');
+
+// Escribe un archivo a través de un temporal: nunca se lee a medias. Windows no deja sustituirlo mientras otro programa lo tiene
+// abierto (el motor lo lee a menudo, unos milisegundos), así que se insiste hasta medio segundo antes de dar error.
+function writeFileSafe(file, text) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, text, 'utf8');
+  for (let left = 25; ; left--) {
+    try { return fs.renameSync(tmp, file); } catch (e) {
+      if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
 
 function parseIni(text) {
   const out = {};
@@ -76,4 +90,4 @@ function appendSection(text, section, lines) {
   return text.replace(/\s*$/, '') + eol + eol + `[${section}]` + eol + lines.join(eol) + eol;
 }
 
-module.exports = { parseIni, setIniValue, removeIniKey, removeIniSection, renameIniSection, appendSection };
+module.exports = { writeFileSafe, parseIni, setIniValue, removeIniKey, removeIniSection, renameIniSection, appendSection };

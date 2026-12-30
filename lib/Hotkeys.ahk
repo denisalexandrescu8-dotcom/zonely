@@ -34,6 +34,17 @@ HotkeyValid(s) {
     return RegExMatch(m[2], "i)^([a-z0-9]|F([1-9]|1\d|2[0-4])|Numpad[0-9]|Left|Right|Up|Down|BackSpace|Space|Tab|Enter|Esc|Delete|Insert|Home|End|PgUp|PgDn)$")
 }
 
+; Para comparar atajos: los modificadores siempre en el mismo orden y sin mayúsculas («^!z» y «!^Z» son el mismo).
+HotkeyCanon(s) {
+    if !RegExMatch(s, "^([#!^+]*)(.*)$", &m)
+        return s
+    out := ""
+    for c in ["#", "!", "^", "+"]
+        if InStr(m[1], c)
+            out .= c
+    return out StrLower(m[2])
+}
+
 ; Ejecuta la acción de un atajo con el contexto del monitor donde está la ventana activa (si ese monitor tiene zonas;
 ; si no, el del monitor principal) y vuelve al principal al acabar. Critical: ningún temporizador cambia de monitor a medias.
 HotkeyRun(cb) {
@@ -71,19 +82,19 @@ RegisterHotkeys() {
         err := ""
         if !HotkeyValid(key)
             err := "combinación no válida: " key
-        else if used.Has(key)
-            err := "repetida (ya la usa «" used[key] "»)"
+        else if used.Has(HotkeyCanon(key))
+            err := "repetida (ya la usa «" used[HotkeyCanon(key)] "»)"
         if err = "" {
             err := RegHotkey(key, d[4])
         }
-        if err != "" && key != def && !used.Has(def) && RegHotkey(def, d[4]) = "" {
+        if err != "" && key != def && !used.Has(HotkeyCanon(def)) && RegHotkey(def, d[4]) = "" {
             Log("Atajo «" id "»: " err " → se usa el de por defecto " def, "WARN")
             key := def, err := "usa el de por defecto: " err
         } else if err != "" {
             Log("Atajo «" id "» sin registrar: " err, "WARN")
         }
         if err = "" || InStr(err, "usa el de por defecto")
-            used[key] := d[2]
+            used[HotkeyCanon(key)] := d[2]
         json .= (i > 1 ? "," : "") '{"id":"' id '","label":"' JsonStr(d[2]) '","default":"' def '","key":"' key '","error":"' JsonStr(err) '"}'
     }
     WriteJson("hotkeys.json", json "]")

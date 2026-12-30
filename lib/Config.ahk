@@ -330,7 +330,7 @@ class Config {
         this.CursorLockAuto := IniRead(this.IniPath, "CursorLock", "Auto", 1) = 1
         this.CursorLockOn := this._ReadList("CursorLock", "On")
         this.CursorLockOff := this._ReadList("CursorLock", "Off")
-        raw := IniRead(this.IniPath, "Exclusions", "Games", "RainbowSix.exe")     ; sin la clave: solo Siege
+        raw := IniText(IniRead(this.IniPath, "Exclusions", "Games", "RainbowSix.exe"))     ; sin la clave: solo Siege
         this.GameProcesses := []
         for item in StrSplit(raw, ",", " `t")
             if item != ""
@@ -339,7 +339,7 @@ class Config {
 
     ; Lista separada por comas -> array (vacío si no hay nada).
     static _ReadList(section, key) {
-        raw := IniRead(this.IniPath, section, key, "")
+        raw := IniText(IniRead(this.IniPath, section, key, ""))
         list := []
         for item in StrSplit(raw, ",", " `t")
             if item != ""

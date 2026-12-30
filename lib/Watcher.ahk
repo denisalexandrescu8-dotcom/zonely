@@ -13,6 +13,9 @@ WatcherOn := false
 WatcherLoops := Map()      ; hwnd -> [veces, tick inicial]  (anti-bucle)
 WatcherIgnored := Map()    ; hwnds que se pelean con nosotros: se dejan en paz
 
+WatcherAllowed := Map()    ; hwnd -> tick: maximizadas al deshacer; se respetan hasta que se restauren
+WatcherBorders := Map()    ; hwnd -> función pendiente de reponer el borde (una por ventana, no una por evento)
+
 WatcherHooks := []         ; manejadores de SetWinEventHook (reaccionan al instante, sin esperar al temporizador)
 WatcherNoAnim := Map()     ; hwnd -> true: ya sin animación de maximizar/restaurar
 WatcherLastForeground := 0 ; hwnd anterior: algunas apps cambian el borde al perder el foco
@@ -40,6 +43,9 @@ StopWatcher() {
 WatcherEvent(hook, event, hwnd, idObject, idChild, thread, time) {
     if idObject != 0 || !hwnd || !WatcherOn || A_IsSuspended
         return
+    ; Este evento llega sin parar de todas las ventanas: solo interesan la activa y las colocadas en una zona.
+    if event = 0x800B && !ZoneOrig.Has(hwnd) && hwnd != DllCall("GetForegroundWindow", "ptr")
+        return
     Critical "On"
     try {
         v := GetVisibleRect(hwnd)
@@ -52,8 +58,9 @@ WatcherEvent(hook, event, hwnd, idObject, idChild, thread, time) {
 
 WatcherEventHere(event, hwnd) {
     try {
+        WatcherIsAllowed(hwnd)                   ; olvida el permiso en cuanto se restaura
         if event = 0x800B && ZoneOrig.Has(hwnd)
-            SetTimer(WatcherRestoreHiddenBorder.Bind(hwnd), -120) ; también al volver del fullscreen de un vídeo
+            WatcherBorderSoon(hwnd)              ; también al volver del fullscreen de un vídeo
         if event = 0x0003 {
             ; DWMWA_BORDER_COLOR es por ventana y la app puede cambiarlo al activar/desactivar.
             ; Repón el borde oculto tras el cambio de foco, también en la ventana que lo acaba de perder.
@@ -61,9 +68,9 @@ WatcherEventHere(event, hwnd) {
             previous := WatcherLastForeground
             WatcherLastForeground := hwnd
             if previous && previous != hwnd && ZoneOrig.Has(previous)
-                SetTimer(WatcherRestoreHiddenBorder.Bind(previous), -120)
+                WatcherBorderSoon(previous)
             if ZoneOrig.Has(hwnd)
-                SetTimer(WatcherRestoreHiddenBorder.Bind(hwnd), -120)
+                WatcherBorderSoon(hwnd)
             if !WatcherNoAnim.Has(hwnd) && !WatcherSkips(hwnd, false) {
                 DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 3, "Int*", 1, "UInt", 4)   ; TRANSITIONS_FORCEDISABLED
                 WatcherNoAnim[hwnd] := true
@@ -76,11 +83,30 @@ WatcherEventHere(event, hwnd) {
 
 ; Después del cambio de foco, conserva invisible el borde fino de las ventanas colocadas en zona.
 WatcherRestoreHiddenBorder(hwnd) {
+    if WatcherBorders.Has(hwnd)
+        WatcherBorders.Delete(hwnd)
     if !WinExist(hwnd) || !ZoneOrig.Has(hwnd)
         return
-    if (WinGetStyle(hwnd) & WS_CAPTION_MASK) != WS_CAPTION_MASK
-        return                                               ; no imponer el borde mientras sigue en pantalla completa
-    try WindowBorder(hwnd, false)
+    try {
+        if (WinGetStyle(hwnd) & WS_CAPTION_MASK) = WS_CAPTION_MASK      ; no imponer el borde mientras sigue en pantalla completa
+            WindowBorder(hwnd, false)
+    }
+}
+
+WatcherBorderSoon(hwnd) {
+    if !WatcherBorders.Has(hwnd)
+        WatcherBorders[hwnd] := WatcherRestoreHiddenBorder.Bind(hwnd)
+    SetTimer(WatcherBorders[hwnd], -120)
+}
+
+; ¿Se maximizó al deshacer? Vale hasta que deje de estar maximizada (con un margen: el cambio tarda un instante).
+WatcherIsAllowed(hwnd) {
+    if !WatcherAllowed.Has(hwnd)
+        return false
+    if WinGetMinMax(hwnd) = 1 || A_TickCount - WatcherAllowed[hwnd] < 1000
+        return true
+    WatcherAllowed.Delete(hwnd)
+    return false
 }
 
 ; Win+Alt+W / bandeja: activa o desactiva el vigilante.
@@ -96,7 +122,7 @@ ToggleWatcher(*) {
 
 ; ¿Hay que dejar esta ventana en paz?
 WatcherSkips(hwnd, onlyMonitor := true) {
-    if WatcherIgnored.Has(hwnd) || GameSaved.Has(hwnd)       ; modo juego manual
+    if WatcherIgnored.Has(hwnd) || WatcherIsAllowed(hwnd) || GameSaved.Has(hwnd)       ; modo juego manual
         return true
     if onlyMonitor && !WindowOnMonitor(hwnd)                 ; en los demás monitores, maximizar es lo normal
         return true

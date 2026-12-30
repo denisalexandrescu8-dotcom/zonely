@@ -23,7 +23,7 @@ function gzPaint() {
       b.onclick = async () => {
         await window.zones.setGameZone(p.id, value);
         await window.zones.send({ type: 'reload' });                  // el motor relee zones.ini
-        setTimeout(refresh, 1500);
+        refreshSoon();
       };
       seg.appendChild(b);
     }

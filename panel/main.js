@@ -6,7 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const updater = require('./updater');
-const { parseIni, setIniValue, removeIniKey, removeIniSection, renameIniSection, appendSection } = require('./ini');
+const { writeFileSafe, parseIni, setIniValue, removeIniKey, removeIniSection, renameIniSection, appendSection } = require('./ini');
 const { queueCommand } = require('./commands');
 
 // El motor lanza «Zonely --background-update» para buscar e instalar actualizaciones sin enseñar ninguna ventana.
@@ -177,10 +177,7 @@ function readConfig() {
 // ---- escritura de zones.ini (conserva comentarios y orden) ------
 function writeIni(edit) {
   const raw = fs.readFileSync(INI, 'utf8');
-  const out = edit(raw);
-  const tmp = INI + '.tmp';
-  fs.writeFileSync(tmp, out, 'utf8');
-  fs.renameSync(tmp, INI);
+  writeFileSafe(INI, edit(raw));
   snapshotMonitor();
 }
 
@@ -209,9 +206,7 @@ function writeMonitorFiles(id, set) {
     for (const k of ZONE_KEYS) if (p.zones[k]) lines.push(`${k}=${zoneText(p.zones[k])}`);
     if (p.gameZone && p.gameZone !== 'auto') lines.push(`GameZone=${p.gameZone}`);
   }
-  const ini = monitorFile(id).replace(/\.json$/, '.ini'), tmp = ini + '.tmp';
-  fs.writeFileSync(tmp, lines.join('\n') + '\n', 'utf8');
-  fs.renameSync(tmp, ini);
+  writeFileSafe(monitorFile(id).replace(/\.json$/, '.ini'), lines.join('\n') + '\n');
 }
 
 // ---- perfiles: editar, crear, borrar y un conjunto por monitor ------------------------------------------------------
@@ -274,7 +269,8 @@ function renameProfile({ id, name }) {
   name = checkName(name, cfg.profiles, id);
   if (name === id) return name;
   const files = [path.join(DATA_DIR, 'last-profile.txt')];
-  if (cfg.monitor.id) files.push(monitorFile(cfg.monitor.id).replace(/\.json$/, '.last'));
+  const monitorId = cfg.monitor.id || readState().monitor;       // recién instalado, zones.ini aún no dice el monitor: lo sabe el motor
+  if (monitorId) files.push(monitorFile(monitorId).replace(/\.json$/, '.last'));
   const using = files.filter((f) => { try { return fs.readFileSync(f, 'utf8').trim() === id; } catch { return false; } });
   try {
     for (const f of using) fs.writeFileSync(f, name, 'utf8');
@@ -362,14 +358,16 @@ function setMonitor(id) {
   try { sendCommand({ type: 'reload' }); } catch { /* motor parado */ }
 }
 
-function setExclusions({ processes, classes, games }) {
-  const ok = (a) => Array.isArray(a) && a.length <= 100 && a.every((s) => typeof s === 'string' && /^[\w.\- ]{1,80}$/.test(s));
-  if (!ok(processes) || !ok(classes) || !ok(games)) throw new Error('Exclusiones no válidas');
-  writeIni((t) => {
-    t = setIniValue(t, 'Exclusions', 'Processes', processes.join(','));
-    t = setIniValue(t, 'Exclusions', 'Games', games.join(','));
-    return setIniValue(t, 'Exclusions', 'Classes', classes.join(','));
-  });
+// Añade o quita un nombre de una lista partiendo siempre de lo que hay en zones.ini: dos cambios seguidos no se pisan.
+const EXCLUSION_KEYS = { processes: 'Processes', classes: 'Classes', games: 'Games' };
+function setExclusion({ kind, name, on }) {
+  // Un nombre de programa puede llevar casi de todo (notepad++.exe, Pokémon.exe…). La coma separa la lista.
+  if (!Object.hasOwn(EXCLUSION_KEYS, kind) || typeof name !== 'string' || name !== name.trim() || !/^[^,"\x00-\x1f]{1,80}$/.test(name)) throw new Error('Exclusiones no válidas');
+  const same = (x) => x.toLowerCase() === name.toLowerCase();                 // el motor no distingue mayúsculas
+  const now = readConfig().exclusions[kind];
+  const list = on ? (now.some(same) ? now : [...now, name]) : now.filter((x) => !same(x));
+  if (list.length > 100) throw new Error('Exclusiones no válidas');
+  writeIni((t) => setIniValue(t, 'Exclusions', EXCLUSION_KEYS[kind], list.join(',')));
 }
 
 // ---- estado del motor ----------------------------------------
@@ -451,7 +449,7 @@ ipcMain.handle('config:saveProfile', (_e, a) => saveProfile(a));
 ipcMain.handle('config:createProfile', (_e, a) => createProfile(a));
 ipcMain.handle('config:renameProfile', (_e, a) => renameProfile(a));
 ipcMain.handle('config:deleteProfile', (_e, a) => deleteProfile(a));
-ipcMain.handle('config:setExclusions', (_e, a) => setExclusions(a));
+ipcMain.handle('config:setExclusion', (_e, a) => setExclusion(a));
 ipcMain.handle('config:setMonitor', (_e, id) => setMonitor(String(id)));
 ipcMain.handle('ipc:read', (_e, name) => {
   if (!['debug', 'hotkeys'].includes(name)) return null;       // lista cerrada

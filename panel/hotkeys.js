@@ -27,6 +27,9 @@ function hkParse(s) {
 }
 function hkBuild(mods, key) { return MOD_ORDER.filter((c) => mods.has(c)).join('') + key; }
 
+// Para comparar: «^!z» y «!^Z» son el mismo atajo.
+const hkSame = (s) => { const { mods, key } = hkParse(s); return hkBuild(mods, key).toLowerCase(); };
+
 function keycaps(s) {
   const { mods, key } = hkParse(s);
   const box = document.createElement('span');
@@ -121,7 +124,7 @@ function rowFor(h) {
   save.onclick = () => {
     const next = hkBuild(hkEditing.mods, hkEditing.key);
     if (!hkEditing.mods.size) { hkEditing.msg = t('Marca al menos un modificador (Win, Alt, Ctrl o Mayús).'); return paintHotkeys(true); }
-    const clash = hkList.find((x) => x.id !== h.id && x.key.toLowerCase() === next.toLowerCase());
+    const clash = hkList.find((x) => x.id !== h.id && hkSame(x.key) === hkSame(next));
     if (clash) { hkEditing.msg = t('Ya lo usa «{label}».', { label: t(clash.label) }); return paintHotkeys(true); }
     const id = h.id; hkEditing = null;
     saveHotkeys({ [id]: next }).catch((e) => { hkEditing = { id, mods: hkParse(next).mods, key: hkParse(next).key, capturing: false, msg: String(e.message || e) }; paintHotkeys(true); });

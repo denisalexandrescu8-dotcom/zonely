@@ -45,7 +45,7 @@ StopSnap() {
 
 ; Ventana de superposiciÃ³n: sin bordes, siempre encima, atravesable por el ratÃ³n, sin foco.
 SnapMakeGui(color, alpha) {
-    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000")
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000 -DPIScale")   ; las zonas ya van en píxeles reales
     g.BackColor := Format("{:06X}", color)
     WinSetTransparent(alpha, g.Hwnd)
     return g

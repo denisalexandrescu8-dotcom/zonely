@@ -15,6 +15,7 @@ IpcLastWin := 0                        ; última ventana activa que NO es el pan
 
 IpcReloading := false                  ; el motor se está recargando: las órdenes que lleguen las atiende el motor nuevo
 IpcResumed := false                    ; este arranque viene de una recarga (hay órdenes pendientes que no son viejas)
+LayoutHoldUntil := 0                   ; con el PC suspendiéndose o recién despierto no se mira la disposición de los monitores
 LayoutStamp := "", LayoutSeen := ""    ; disposición de los monitores con la que se calcularon las zonas / última vista
 IniStamp := ""                         ; fecha de zones.ini la última vez que se miró (recarga automática)
 
@@ -25,18 +26,40 @@ StartIpc() {
         try FileDelete(IpcDir "\cmd*.txt")   ; descarta órdenes viejas
     LayoutStamp := LayoutSeen := MonitorLayout()
     try IniStamp := FileGetTime(Config.IniPath, "M")
+    if IpcResumed
+        global IpcWatchUntil := A_TickCount + 6000   ; tras una recarga el panel suele seguir abierto: se le atiende rápido desde el principio
+    OnMessage(0x218, PowerChange)
     SetTimer(IpcTick, 250)
     WriteState()
 }
 
+; WM_POWERBROADCAST. Al suspender el PC las pantallas desaparecen: recargar justo entonces dejaba Zonely sin motor hasta un
+; buen rato después de despertar. Se espera a que las pantallas vuelvan; si son las mismas de antes, no hay nada que recargar.
+PowerChange(event, *) {
+    global LayoutHoldUntil
+    if event = 4                           ; PBT_APMSUSPEND
+        LayoutHoldUntil := A_TickCount + 60000
+    else if event = 7 || event = 18        ; PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC
+        LayoutHoldUntil := A_TickCount + 10000
+}
+
+; ¿Hay pantallas de verdad? Con todas apagadas o desconectadas, Windows inventa una llamada «WinDisc».
+RealMonitors() {
+    Loop MonitorGetCount()
+        if InStr(MonitorGetName(A_Index), "WinDisc")
+            return false
+    return MonitorGetCount() > 0
+}
+
 ; ¿Ha cambiado zones.ini (a mano o desde el panel)? Si el nuevo es válido, el motor se recarga solo conservando el estado;
 ; si no lo es, se deja la configuración anterior, se avisa y se anota en el registro.
-CheckIniChanged() {
+; `force`: lo pide el panel, así que se recarga aunque la fecha del archivo sea la misma.
+CheckIniChanged(force := false) {
     global IniStamp
     try stamp := FileGetTime(Config.IniPath, "M")
     catch
         return
-    if stamp = IniStamp
+    if stamp = IniStamp && !force
         return
     IniStamp := stamp
     msg := Config.TryLoad()
@@ -45,7 +68,8 @@ CheckIniChanged() {
         Notify(T("zones.ini no es válido: {error}", "error", msg), 4000)
         return
     }
-    Log("zones.ini ha cambiado: recargando")
+    if !force
+        Log("zones.ini ha cambiado: recargando")
     ReloadKeepingState()
     TrayRefreshProfiles()
 }
@@ -118,6 +142,10 @@ MonitorLayout() {
 ; Con un juego o un vídeo a pantalla completa delante se espera: puede haber cambiado la resolución solo mientras dura.
 CheckLayoutChanged() {
     global LayoutSeen
+    if A_TickCount < LayoutHoldUntil || !RealMonitors() {
+        LayoutSeen := ""
+        return
+    }
     try now := MonitorLayout()
     catch
         return
@@ -169,7 +197,7 @@ IpcRun(line) {
         case "watch":
             global IpcWatchUntil := A_TickCount + 15000
         case "reload":
-            ReloadKeepingState()
+            CheckIniChanged(true)
         case "quit":                       ; Ajustes → Motor apagado: se cierra el motor (las ventanas en modo juego se restauran al salir)
             ExitApp()
     }
@@ -183,7 +211,7 @@ ReloadKeepingState() {
     try {
         f := FileOpen(IpcDir "\resume.txt", "w", "UTF-8-RAW")
         f.Write("mon=" Config.MainId "`nprofile=" Config.ProfileName "`nwatcher="(WatcherOn ? 1 : 0) "`nsnap=" (SnapOn ? 1 : 0)
-            . "`ndim=" DimZoneName GameResumeLines() RestoreResumeLines())
+            . "`ndim=" DimZoneName "`npaused=" (A_IsSuspended ? 1 : 0) GameResumeLines() RestoreResumeLines())
         f.Close()
     }
     Reload()
@@ -213,6 +241,7 @@ ApplyResume() {
                 case "watcher": Config.WatcherEnabled := kv[2] = 1
                 case "snap":    Config.SnapEnabled := kv[2] = 1
                 case "dim":     DimZoneName := kv[2]
+                case "paused":  Suspend(kv[2] = 1)              ; los atajos en pausa siguen en pausa
                 case "orig":
                     og := StrSplit(kv[2], ",")
                     if og.Length = 7 && WinExist(Integer(og[1]))
@@ -298,7 +327,7 @@ WriteJson(name, json) {
 ; Escribe el estado en JSON.
 WriteState() {
     ts := DateDiff(A_NowUTC, "19700101000000", "Seconds")
-    json := '{"ts":' ts ',"version":"' AppVersion '","profile":"' Config.ProfileName '","watcher":' (WatcherOn ? "true" : "false")
+    json := '{"ts":' ts ',"version":"' AppVersion '","profile":"' JsonEsc(Config.ProfileName) '","watcher":' (WatcherOn ? "true" : "false")
         . ',"snap":' (SnapOn ? "true" : "false")
         . ',"dim":"' DimZoneName '","dimLevel":' Config.DimOpacity
         . ',"target":' TargetJson()

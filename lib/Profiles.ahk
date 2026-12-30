@@ -171,8 +171,11 @@ ShowProfilePicker() {
 
     ; Siempre en el centro de la pantalla, sea cual sea el perfil.
     g.Show("Hide w" winW " h" winH)
-    g.Show("x" (Config.MonLeft + (Config.MonW - winW) // 2) " y" (Config.MonTop + (Config.MonH - winH) // 2))
+    g.Show("x" (Config.MonLeft + (Config.MonW - DpiPx(winW)) // 2) " y" (Config.MonTop + (Config.MonH - DpiPx(winH)) // 2))
 }
+
+; Tamaño real en pantalla de una medida de estas ventanas (AutoHotkey las amplía con la escala de Windows, pero no su posición).
+DpiPx(size) => Round(size * A_ScreenDPI / 96)
 
 ; Rectángulo de color clicable (fondo, borde, miniatura).
 Card(g, x, y, w, h, color, onClick) {
@@ -299,7 +302,7 @@ ProfileToast(name) {
     DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "int", 34, "uint*", 0x39271F, "int", 4)       ; borde de 1 px
     DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "int", 38, "uint*", 0x0030201A, "int", 4)   ; fondo #1A2030, igual que las tarjetas del panel
     WinSetTransparent(0, g.Hwnd)
-    g.Show("NA x" (Config.MonLeft + (Config.MonW - w) // 2) " y" (Config.MonTop + Config.MonH - h - 96))
+    g.Show("NA x" (Config.MonLeft + (Config.MonW - DpiPx(w)) // 2) " y" (Config.MonTop + Config.MonH - DpiPx(h + 96)))
     ToastGui := g
     ToastStart := A_TickCount
     SetTimer(ToastStep, 20)

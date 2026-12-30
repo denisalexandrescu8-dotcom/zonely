@@ -46,6 +46,13 @@ function keepWatching() {
   if (!document.hidden && state.engineUp) window.zones.send({ type: 'watch' });
 }
 
-keepWatching();
 setInterval(keepWatching, 5000);
+// En cuanto se sabe que el motor está en marcha, sin esperar 5 s: mientras no se le avisa, atiende al panel una vez por segundo.
+let watchedEngine = false;
+const prevPaint5 = window.onPanelPaint;
+window.onPanelPaint = () => {
+  prevPaint5?.();
+  if (state.engineUp && !watchedEngine) keepWatching();
+  watchedEngine = state.engineUp;
+};
 setInterval(pollDebug, 500);

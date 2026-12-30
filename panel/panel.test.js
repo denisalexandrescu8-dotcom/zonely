@@ -17,6 +17,15 @@ assert.strictEqual(ini.removeIniKey('[A]\nx=1\ny=2\n', 'A', 'x'), '[A]\ny=2\n');
 assert.strictEqual(ini.parseIni(ini.removeIniSection('[A]\nx=1\n[B]\ny=2\n', 'A')).A, undefined);
 const named = '[General]\r\nProfile=dual\r\n; [Profile.dual] nota\r\n[Profile.dual]\r\n; mitades\r\nA=1\r\nGameZone=B\r\n[Profile.dual 2]\r\nA=2\r\n';
 assert.strictEqual(ini.renameIniSection(named, 'Profile.dual', 'Profile.Edición $1'), named.replace('\n[Profile.dual]\r', () => '\n[Profile.Edición $1]\r'));
+// Mientras otro programa tiene abierto zones.ini (el motor lo lee a menudo), se insiste en vez de perder el ajuste
+const realRename = fs.renameSync;
+let busy = 3;
+fs.renameSync = (...a) => { if (busy-- > 0) throw Object.assign(new Error('ocupado'), { code: 'EPERM' }); return realRename(...a); };
+const busyFile = path.join(os.tmpdir(), `zonely-ocupado-${process.pid}.ini`);
+ini.writeFileSafe(busyFile, '[A]\nx=1\n');
+fs.renameSync = realRename;
+assert.strictEqual(fs.readFileSync(busyFile, 'utf8'), '[A]\nx=1\n');
+fs.rmSync(busyFile);
 console.log('1) zones.ini: ok');
 
 // 2) Dos órdenes seguidas no se pisan y salen en orden

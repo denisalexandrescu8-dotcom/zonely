@@ -94,7 +94,16 @@ IniSet(path, section, key, value) {
     f := FileOpen(tmp, "w", "UTF-8-RAW")
     f.Write(text)
     f.Close()
-    FileMove(tmp, path, 1)
+    Loop {                                             ; el panel puede tenerlo abierto justo ahora: se insiste hasta medio segundo
+        try {
+            FileMove(tmp, path, 1)
+            return
+        } catch Error as err {
+            if A_Index >= 25
+                throw err
+        }
+        Sleep(20)
+    }
 }
 
 IniSetText(text, section, key, value) {

@@ -19,7 +19,7 @@ ToggleDebug() {
         CloseDebug()
         return
     }
-    if !(DebugTarget := ActiveManageable())
+    if !(DebugTarget := ActiveManageable(0, false))
         return
 
     DebugGui := Gui("+AlwaysOnTop +ToolWindow", "Depuración de ventana (Win+Alt+D cierra)")

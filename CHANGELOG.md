@@ -1,5 +1,18 @@
 # Historial de versiones
 
+## 0.66.0
+
+- **Windows: deshacer recupera el tamaño original** de la ventana, también si estaba maximizada. Antes se perdía, y *Mantener en su zona al maximizar* la volvía a colocar al momento.
+- **Windows: las ventanas que no caben en su zona** por su tamaño mínimo ya no se salen de ella: la zona se amplía para esa ventana, si cabe en el monitor.
+- **Windows: al suspender el PC, Zonely espera a que despierte** en lugar de recargarse a medias y tardar en volver.
+- **Windows: el modo juego se puede quitar** aunque hayas cambiado a un perfil sin zonas.
+- **Windows: aviso cuando el sistema no deja mover una ventana**, por ejemplo la de un programa abierto como administrador.
+- **Windows: la pausa de los atajos se conserva** cuando Zonely se recarga.
+- **Windows: los programas con acentos o ñ en el nombre** se reconocen en las listas de juegos y excepciones.
+- **Panel:** al añadir varios juegos seguidos ya no se pierde ninguno, y los nombres admiten más símbolos.
+- **Panel:** si el archivo de ajustes está ocupado, se vuelve a intentar guardar en lugar de fallar.
+- **Panel:** los interruptores ya no vuelven atrás un momento al pulsarlos, y se detectan mejor los atajos repetidos.
+
 ## 0.65.0
 - **Cambiar el nombre de los perfiles:** en Zonas → Editar, con el botón *Cambiar nombre*. El perfil en uso sigue activo y conserva sus zonas y su zona de juego.
 - **Windows: los perfiles con acentos o ñ en el nombre funcionan.** Antes aparecían con el nombre roto y no se podían activar.
